@@ -495,7 +495,7 @@ function editor(entry, rule) {
             Object.entries(core.FREQS).map(([v, l]) => h('option', { value: v, selected: d.freq === v }, l))))),
       h('div', { class: 'cats' }, state.categories.filter((c) => c.type === d.type && (!c.hidden || c.id === d.cat)).map((c) =>
         h('button', { 'aria-pressed': old ? String(d.cat === c.id) : undefined,
-          onclick: () => { d.cat = c.id; old ? draw() : commit(close); } }, h('span', { class: 'badge' }, icon(c.icon)), h('span', {}, c.name)))),
+          onclick: () => { d.cat = c.id; old ? draw() : commit(close); } }, icon(c.icon), h('span', {}, c.name)))),
       keypad(press),
       old && h('button', { class: 'pill main', onclick: () => commit(close) }, 'Save'),
     ];

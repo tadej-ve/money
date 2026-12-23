@@ -19,7 +19,7 @@ export function emptyState() {
       cat('health', 'expense', 'Health', 'heart-pulse'),
       cat('shopping', 'expense', 'Shopping', 'shopping-bag'),
       cat('fun', 'expense', 'Fun', 'ticket'),
-      cat('subscriptions', 'expense', 'Subscriptions', 'repeat'),
+      cat('subscriptions', 'expense', 'Subs', 'repeat'),
       cat('other-expense', 'expense', 'Other', 'ellipsis'),
       cat('salary', 'income', 'Salary', 'briefcase'),
       cat('gifts', 'income', 'Gifts', 'gift'),
