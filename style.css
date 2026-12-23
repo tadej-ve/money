@@ -8,8 +8,8 @@
   color-scheme: dark;
   --bg: #060607; --box: #121214; --edge: #ffffff12; --soft: #1e1e21; --line: #232327; --raise: #3a3a3f; --float: #1a1a1dd9;
   --ink: #f5f5f3; --muted: #96969c; --main: #f5f5f3; --on-main: #0b0b0c;
-  --in: #86d9b0; --loss: #ee9279; --danger: #ff8f82; --on-danger: #2a0502;
-  --glow: radial-gradient(130% 400px at 50% -40px, #2b2b31, transparent) no-repeat; --veil: #18181cc4; --cover: #101013f2;
+  --in: #7fd6ab; --out: #f08c86; --danger: #ff8f82; --on-danger: #2a0502;
+  --glow: radial-gradient(130% 400px at 50% -40px, #2b2b31, transparent) no-repeat;
   --tone: .26; --wash: .2;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -17,9 +17,9 @@
   color-scheme: light;
   --bg: #f5f5f4; --box: #fff; --edge: #0000000a; --soft: #ebebe9; --line: #e8e8e5; --raise: #fff; --float: #ffffffe0;
   --ink: #131312; --muted: #696965; --main: #131312; --on-main: #fff;
-  --in: #1c6b4c; --loss: #b1492f; --danger: #ab2f23; --on-danger: #fff;
+  --in: #17704b; --out: #b83a3a; --danger: #ab2f23; --on-danger: #fff;
   /* The iPhone clock is always white in a home screen app, so the light look shades softly behind it. */
-  --glow: linear-gradient(#55555b, #f5f5f400 calc(var(--top) * 1.5)) no-repeat; --veil: #55555bd9; --cover: #f5f5f4f2;
+  --glow: linear-gradient(#55555b, #f5f5f400 calc(var(--top) * 1.5)) no-repeat;
   --tone: .16; --wash: .1;
 }
 
@@ -39,18 +39,13 @@ svg .tone { opacity: var(--tone); }
 #app { max-width: 520px; margin: 0 auto; padding-bottom: calc(124px + var(--bottom)); }
 
 /* Balance */
-.bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-right: -10px; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); }
 .icon:active { background: var(--soft); }
-.balance, .plain { padding: calc(10px + var(--top)) 24px 0; }
-.plain h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; }
-.bar .label { min-height: 44px; }
-.balance .now { display: block; text-align: left; width: 100%; }
+.balance .now { display: block; width: 100%; }
 .label { font-weight: 500; color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 6px; }
 .label svg { width: 13px; height: 13px; }
 .figure { display: block; font-size: clamp(44px, 14.5vw, 60px); font-weight: 500; letter-spacing: -.035em; line-height: 1.12; white-space: nowrap; }
 .figure.long { font-size: clamp(32px, 10vw, 44px); }
-.figure.mid { font-size: 38px; }
 .figure .soft { color: var(--muted); }
 .balance > .muted { margin-top: 4px; }
 svg.line { display: block; width: calc(100% + 48px); height: auto; margin: 18px -24px 0; touch-action: pan-y; cursor: crosshair; }
@@ -74,13 +69,12 @@ svg.line { display: block; width: calc(100% + 48px); height: auto; margin: 18px 
 .three b { font-weight: 600; font-size: clamp(14px, 4.2vw, 17px); letter-spacing: -.02em; }
 
 /* Result per month */
-.results { background: var(--box); box-shadow: inset 0 0 0 1px var(--edge); border-radius: 22px; padding: 18px 18px 8px; margin-bottom: 12px; }
 .cols { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 18px; }
 .cols button { display: block; padding: 0; }
 .cols span { display: flex; justify-content: center; }
 .cols .up { align-items: flex-end; border-bottom: 1px solid var(--muted); box-sizing: content-box; }
-.cols i { display: block; width: 24px; background: var(--ink); border-radius: 4px 4px 0 0; opacity: .28; }
-.cols i.neg { background: var(--loss); border-radius: 0 0 4px 4px; }
+.cols i { display: block; width: 24px; background: var(--ink); border-radius: 4px 4px 0 0; opacity: .38; }
+.cols i.neg { border-radius: 0 0 4px 4px; }
 .cols [aria-pressed=true] i { opacity: 1; }
 .cols .m { height: 40px; align-items: center; font-size: 13px; color: var(--muted); }
 .cols [aria-pressed=true] .m { color: var(--ink); font-weight: 600; }
@@ -96,7 +90,6 @@ h2 { font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 .row .text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .title { font-weight: 600; letter-spacing: -.01em; }
 .row .num { font-weight: 600; }
-.row .plus { color: var(--in); }
 .badge { width: 42px; height: 42px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; flex: none; }
 .badge svg { width: 23px; height: 23px; }
 .empty { text-align: center; padding: 48px 12px 0; }
@@ -126,14 +119,15 @@ h2 { font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 .detail { border-left: 2px solid var(--line); padding-left: 14px; margin: 2px 0 10px; }
 .detail .row { min-height: 50px; }
 
-/* Floating menu: the list fades out behind it */
-nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 6px)); display: grid; justify-items: center; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
-nav > div { pointer-events: auto; display: grid; grid-template-columns: 104px 56px 104px; align-items: center; gap: 4px; padding: 7px; border-radius: 36px; background: var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 0 0 1px var(--edge), 0 10px 30px #00000040; }
+/* Floating menu, with the add button beside it: the list fades out behind them */
+nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 6px)); display: flex; justify-content: center; gap: 10px; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
+nav > * { pointer-events: auto; }
+nav > div { flex: 0 1 276px; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 34px; background: var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 0 0 1px var(--edge), 0 10px 30px #00000040; }
 nav .tab { height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--muted); }
 nav .tab svg { width: 24px; height: 24px; }
-nav .tab[aria-current] { color: var(--ink); }
-nav .add { width: 56px; height: 56px; border-radius: 50%; background: var(--main); color: var(--on-main); display: grid; place-items: center; }
-nav .add svg { width: 24px; height: 24px; }
+nav .tab[aria-current] { color: var(--ink); background: var(--soft); }
+nav .add { flex: none; width: 66px; height: 66px; border-radius: 50%; background: var(--main); color: var(--on-main); display: grid; place-items: center; box-shadow: 0 10px 30px #00000040; }
+nav .add svg { width: 26px; height: 26px; }
 nav .add:active { transform: scale(.95); }
 
 /* Sheets */
@@ -207,30 +201,44 @@ dialog.pop .actions { display: flex; justify-content: flex-end; gap: 8px; margin
 #toast > div { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 18px; min-height: 48px; font-weight: 600; font-size: 15px; }
 #toast > div > span { padding: 8px 10px 8px 0; }
 #toast button { min-height: 44px; padding: 0 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-#toast.high { bottom: auto; top: calc(8px + var(--top)); }
+#toast.high { bottom: auto; top: calc(12px + var(--top)); }
 main .switch { margin: 12px 0 10px; }
 .damaged { padding-top: calc(80px + var(--top)); }
 .empty .foot { justify-content: center; }
 main > .muted { margin: 0 4px; }
 .switch.triple { grid-template-columns: repeat(3, 1fr); }
-/* The screen runs up behind the clock and Dynamic Island as one surface.
-   Buttons and titles start below it; only the background and passing lists go under. */
-body, dialog.full { background: var(--glow) var(--bg); }
-body::before, dialog.full .top::before { content: ''; position: fixed; inset: 0 0 auto; height: calc(var(--top) + 30px); z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s;
-  background: linear-gradient(var(--veil), transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-.scrolled body::before, dialog.scrolled .top::before { opacity: 1; }
+/* The Dynamic Island floats on a still background. Lists fade out below it, so nothing ever passes under or beside it. */
+dialog.full { background: var(--glow), var(--bg); }
+#app::before, #app::after, dialog.full .top::before { content: ''; position: fixed; inset: 0 0 auto; pointer-events: none; background: var(--glow), var(--bg); }
+#app::before { height: 420px; z-index: -1; }
+#app::after { height: calc(var(--top) + 30px); z-index: 1; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+dialog.full > div { padding-top: calc(16px + var(--top)); }
 dialog.full > div:has(> .scroll) { padding-top: 0; padding-bottom: 0; position: relative; }
-dialog.full > div > .top:has(+ .scroll) { position: absolute; inset: 0 0 auto; z-index: 1; padding: calc(8px + var(--top)) 16px 0; }
-/* In sheets the title stays readable: the cover is solid behind it, then fades out. */
-dialog.full .top::before { position: absolute; height: calc(var(--top) + 86px); z-index: -1;
-  background: linear-gradient(var(--veil), var(--cover) var(--top));
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
-dialog.full > div > .scroll { padding-top: calc(48px + var(--top)); padding-bottom: calc(28px + var(--bottom)); margin: 0 -16px; padding-inline: 20px; }
+dialog.full > div > .top:has(+ .scroll) { position: absolute; inset: 0 0 auto; z-index: 1; padding: calc(16px + var(--top)) 16px 0; }
+dialog.full .top:has(+ .scroll)::before { position: absolute; height: calc(var(--top) + 88px); z-index: -1; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+dialog.full > div > .scroll { padding-top: calc(62px + var(--top)); padding-bottom: calc(28px + var(--bottom)); margin: 0 -16px; padding-inline: 20px; }
+
+/* Opening of each screen */
+.lead { padding: calc(max(var(--top), 20px) + 22px) 24px 0; text-align: center; }
+.lead .label { justify-content: center; gap: 0; height: 32px; font-size: 15px; }
+.lead .label .icon { margin: 0 -44px 0 -6px; color: var(--muted); }
+.lead .label .icon svg { width: 20px; height: 20px; }
+.lead .title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 32px; }
+.lead .figure { text-align: center; }
+.results .cols { margin: 26px -8px 0; }
+main > .center { max-width: 38ch; margin: 6px auto 0; }
+
+/* Money in and out */
+.plus { color: var(--in); }
+.minus { color: var(--out); }
+.amount.plus, .amount.minus { transition: color .2s; }
+.chart.expense .track i { background: var(--out); }
+.chart.income .track i { background: var(--in); }
+.cols i.pos { background: var(--in); }
+.cols i.neg { background: var(--out); }
 /* A home screen app has no browser bars, so a sheet can use the whole screen. */
 @media (display-mode: standalone) { dialog.full { height: 100vh; } }
 @media (max-width: 350px) { .top { grid-template-columns: 48px 1fr 48px; } }
-.tools { display: flex; }
 @media (max-width: 350px) { .cats button { padding: 0 2px; font-size: 11px; letter-spacing: -.03em; } }
 /* Numbers */
 .figure, .num, .amount, .keys button { font-family: Sora, Manrope, system-ui, sans-serif; }
