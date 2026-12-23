@@ -22,4 +22,4 @@ Open the site once with internet, then:
 
 Try it locally with `python3 -m http.server`, and run the tests with `node --test`. There is no build step.
 
-Font: Manrope (OFL). Icons: Phosphor (MIT). Licences are in `fonts/` and `icons/`.
+Fonts: Manrope for text, Sora for numbers (OFL). Icons: Phosphor (MIT). Licences are in `fonts/` and `icons/`.

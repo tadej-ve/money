@@ -420,7 +420,7 @@ function editor(entry, rule) {
     freq: rule?.freq || '',
   };
   let fresh = Boolean(old); // the first key replaces an existing amount
-  const afterEl = h('p', { class: 'after muted num' });
+  const afterEl = h('p', { class: 'after muted' });
   let el, amountEl, done = false;
 
   const shown = () => typedMoney(d.text);
@@ -428,7 +428,8 @@ function editor(entry, rule) {
     amountEl.textContent = shown();
     amountEl.className = `amount ${d.text ? '' : 'zero'} ${shown().length > 11 ? 'long' : ''}`;
     const cents = core.toCents(d.text);
-    afterEl.textContent = hidden || old || !cents || d.date > today ? '' : `Balance after: ${money(core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents))}`;
+    const after = core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents);
+    afterEl.replaceChildren(...(hidden || old || !cents || d.date > today ? [] : ['Balance after: ', h('span', { class: 'num' }, money(after))]));
   };
   const press = (key) => {
     if (fresh && key !== 'back') d.text = '';
