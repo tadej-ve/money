@@ -21,16 +21,15 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
-function icon(name) {
-  const make = (tag, attrs) => {
-    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const k in attrs) el.setAttribute(k, attrs[k]);
-    return el;
-  };
-  const svg = make('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
-  svg.append(...(ICONS[name] || ICONS.ellipsis).map(([t, a]) => make(t, a)));
-  return svg;
+function svgEl(tag, attrs, ...children) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  el.append(...children);
+  return el;
 }
+
+const icon = (name) => svgEl('svg', { viewBox: '0 0 256 256', 'aria-hidden': 'true' },
+  ...(ICONS[name] || ICONS.ellipsis).map(([d, tone]) => svgEl('path', tone ? { d, class: 'tone' } : { d })));
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const locale = navigator.language || 'en-GB';
@@ -217,13 +216,6 @@ function outlook(now) {
   return `Covers about ${n} ${n === 1 ? 'month' : 'months'} of usual spending.`;
 }
 
-function draw(tag, attrs, ...children) {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const k in attrs) el.setAttribute(k, attrs[k]);
-  el.append(...children);
-  return el;
-}
-
 function balanceLine(first, show) {
   const wanted = core.addMonths(today, -range);
   const points = core.balanceSeries(state, wanted > first ? wanted : first, today);
@@ -233,15 +225,17 @@ function balanceLine(first, show) {
   const x = (i) => i / (points.length - 1) * end;
   const y = (v) => hi === lo ? H / 2 : padY + (hi - v) / (hi - lo) * (H - 2 * padY);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
-  const rule = draw('line', { class: 'cursor', y1: 0, y2: H, visibility: 'hidden' });
-  const dot = draw('circle', { class: 'dot', r: 5 });
-  const place = (i) => { dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(values[i])); rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); };
+  const rule = svgEl('line', { class: 'cursor', y1: 0, y2: H, visibility: 'hidden' });
+  const dot = svgEl('circle', { class: 'dot', r: 5 });
+  const halo = svgEl('circle', { class: 'halo', r: 11 });
+  const place = (i) => { for (const c of [dot, halo]) { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(values[i])); } rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); };
   place(points.length - 1);
-  const svg = draw('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img',
+  const svg = svgEl('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img',
     'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${money(lo)}, highest ${money(hi)}.` },
-    draw('path', { class: 'area', d: `${path}L${end} ${H}L0 ${H}Z` }),
-    ...(lo < 0 && hi > 0 ? [draw('line', { class: 'zero', x1: 0, x2: W, y1: y(0), y2: y(0) })] : []),
-    rule, draw('path', { class: 'stroke', d: path }), dot);
+    svgEl('defs', {}, svgEl('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl('stop', { class: 'from', offset: 0 }), svgEl('stop', { class: 'to', offset: 1 }))),
+    svgEl('path', { class: 'area', d: `${path}L${end} ${H}L0 ${H}Z` }),
+    ...(lo < 0 && hi > 0 ? [svgEl('line', { class: 'zero', x1: 0, x2: W, y1: y(0), y2: y(0) })] : []),
+    rule, svgEl('path', { class: 'stroke', d: path }), halo, dot);
   const read = (e) => {
     const box = svg.getBoundingClientRect();
     const i = Math.max(0, Math.min(points.length - 1, Math.round((e.clientX - box.left) / box.width * W / end * (points.length - 1))));
@@ -252,8 +246,8 @@ function balanceLine(first, show) {
   svg.addEventListener('pointermove', read);
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(t, rest);
   return h('div', {}, svg, h('div', { class: 'ranges', role: 'group', 'aria-label': 'Period' },
-    [[1, '1 month'], [3, '3 months'], [6, '6 months'], [12, '1 year']].map(([n, name]) =>
-      h('button', { 'aria-pressed': String(range === n), onclick: () => { range = n; render(); } }, name))));
+    [[1, '1M', '1 month'], [3, '3M', '3 months'], [6, '6M', '6 months'], [12, '1Y', '1 year']].map(([n, name, full]) =>
+      h('button', { 'aria-label': full, 'aria-pressed': String(range === n), onclick: () => { range = n; render(); } }, name))));
 }
 
 function balanceBox() {
@@ -360,11 +354,11 @@ function spending(entries) {
 
 function bottomBar() {
   const item = (id, label, i) => h('button', { class: 'tab', 'aria-current': tab === id ? 'page' : undefined,
-    onclick: () => { tab = id; openCat = null; render(); scrollTo(0, 0); } }, icon(i), label);
+    onclick: () => { tab = id; openCat = null; render(); scrollTo(0, 0); } }, icon(tab === id ? `${i}-on` : i), h('span', {}, label));
   return h('nav', { 'aria-label': 'Main' }, h('div', {},
-    item('overview', 'Balance', 'list'),
-    h('button', { class: 'add', 'aria-label': 'Add an entry', onclick: () => editor() }, icon('plus')),
-    item('insights', 'Insights', 'chart-no-axes-column')));
+    item('overview', 'Balance', 'nav-balance'),
+    h('button', { class: 'add', 'aria-label': 'Add an entry', onclick: () => editor() }, icon('plus-bold')),
+    item('insights', 'Insights', 'nav-insights')));
 }
 
 function damaged() {
@@ -511,30 +505,33 @@ let redrawSettings = () => {};
 function settings() {
   const el = sheet('full', 'Settings', (close, draw) => {
     redrawSettings = draw;
-    const row = (i, title, sub, run, cls) => h('button', { class: `row ${cls || ''}`, onclick: run }, icon(i),
+    const row = (i, title, sub, run, cls) => h('button', { class: `row ${cls || ''}`, onclick: run }, h('span', { class: 'badge' }, icon(i)),
       h('span', { class: 'text' }, h('span', { class: 'title' }, title), sub && h('span', { class: 'muted' }, sub)));
-    const cats = (type, label) => h('section', { class: 'group' }, h('h3', {}, label),
+    const cats = (type, label) => h('section', { class: 'group' }, h('h3', {}, label), h('div', { class: 'group-box' },
       state.categories.filter((c) => c.type === type && !c.hidden).map((c) => row(c.icon, c.name, '', () => categoryBox(c))),
-      row('plus', 'Add a category', '', () => categoryBox(null, type)));
+      row('plus', 'Add a category', '', () => categoryBox(null, type))));
     return [topBar('Settings', close), h('div', { class: 'scroll' },
-      h('section', { class: 'group' }, h('h3', {}, 'Your data'),
-        row('banknote', 'Set your balance', 'If it no longer matches your bank', balanceBox),
+      h('section', { class: 'group' }, h('h3', {}, 'Appearance'),
+        h('div', { class: 'switch triple', role: 'group', 'aria-label': 'Appearance' }, [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Automatic']].map(([v, name]) =>
+          h('button', { 'aria-pressed': String(moneyTheme.choice === v), onclick: () => { moneyTheme.choice = v; draw(); } }, name)))),
+      h('section', { class: 'group' }, h('h3', {}, 'Your data'), h('div', { class: 'group-box' },
+        row('wallet', 'Set your balance', 'If it no longer matches your bank', balanceBox),
         row('download', 'Back up', state.lastBackup ? `Last backup ${fullDay(state.lastBackup)}` : 'No backup yet', backup),
-        row('upload', 'Restore a backup', 'Replaces what is in the app now', restore),
+        row('upload', 'Restore a backup', 'Replaces what is in the app now', restore)),
         h('p', { class: 'muted' }, 'Everything stays on this phone. Backup files are not encrypted, so keep them somewhere private.')),
       h('section', { class: 'group' }, h('h3', {}, 'Recurring'),
-        state.rules.length ? state.rules.map((r) => h('button', { class: 'row', onclick: () => editor(null, r) }, icon(category(r.cat).icon),
+        state.rules.length ? h('div', { class: 'group-box' }, state.rules.map((r) => h('button', { class: 'row', onclick: () => editor(null, r) }, h('span', { class: 'badge' }, icon(category(r.cat).icon)),
           h('span', { class: 'text' }, h('span', { class: 'title' }, r.note || category(r.cat).name),
-            h('span', { class: 'muted' }, `${core.FREQS[r.freq]}, next ${fullDay(core.occurrence(r))}`)),
-          h('span', { class: `num ${r.type === 'income' ? 'plus' : ''}` }, (r.type === 'income' ? '+' : '') + money(r.amount))))
+            h('span', { class: 'muted' }, `${core.FREQS[r.freq]} · ${fullDay(core.occurrence(r))}`)),
+          h('span', { class: `num ${r.type === 'income' ? 'plus' : ''}` }, (r.type === 'income' ? '+' : '') + money(r.amount)))))
           : h('p', { class: 'muted' }, 'None yet. When you add an entry, tap Repeat first.')),
       cats('expense', 'Expense categories'), cats('income', 'Income categories'),
-      h('section', { class: 'group' }, h('h3', {}, 'General'),
-        h('label', { class: 'row pick' }, icon('wallet'), h('span', { class: 'text' }, h('span', { class: 'title' }, 'Currency')), h('span', {}, state.currency),
+      h('section', { class: 'group' }, h('h3', {}, 'General'), h('div', { class: 'group-box' },
+        h('label', { class: 'row pick' }, h('span', { class: 'badge' }, icon('banknote')), h('span', { class: 'text' }, h('span', { class: 'title' }, 'Currency')), h('span', {}, state.currency),
           h('select', { 'aria-label': 'Currency', onchange: (e) => change(() => { state.currency = e.target.value; }) },
             core.CURRENCIES.map((c) => h('option', { value: c, selected: c === state.currency }, c)))),
         row('trash-2', 'Delete everything', '', () => ask('Delete everything?', 'All entries, recurring entries and your own categories will be removed from this phone. Only a backup file can bring them back.',
-          'Delete everything', () => { state = core.emptyState(); save(); render(); redrawSettings(); toast('Everything was deleted'); }, true), 'red')))];
+          'Delete everything', () => { state = core.emptyState(); save(); render(); redrawSettings(); toast('Everything was deleted'); }, true), 'red'))))];
   });
   el.addEventListener('close', () => { redrawSettings = () => {}; });
 }

@@ -17,9 +17,9 @@ Open the site once with internet, then:
 |---|---|
 | `core.js` | Dates, totals, balance, recurring entries, backup checks |
 | `app.js` | Screens and saving |
-| `style.css` | Look |
+| `style.css`, `theme.js` | Look, and the dark or light choice |
 | `sw.js` | Offline copy. Raise the number in `CACHE` with every change, or phones keep the old version |
 
 Try it locally with `python3 -m http.server`, and run the tests with `node --test`. There is no build step.
 
-Font: Geist (OFL). Icons: Lucide (ISC). Licences are in `fonts/` and `icons/`.
+Font: Manrope (OFL). Icons: Phosphor (MIT). Licences are in `fonts/` and `icons/`.
