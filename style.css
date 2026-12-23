@@ -122,7 +122,7 @@ h2 { font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 .detail .row { min-height: 50px; }
 
 /* Floating menu: the list fades out behind it */
-nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px calc(14px + var(--bottom)); display: grid; justify-items: center; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
+nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 6px)); display: grid; justify-items: center; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
 nav > div { pointer-events: auto; display: grid; grid-template-columns: 104px 56px 104px; align-items: center; gap: 4px; padding: 7px; border-radius: 36px; background: var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 0 0 1px var(--edge), 0 10px 30px #00000040; }
 nav .tab { height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--muted); }
 nav .tab svg { width: 24px; height: 24px; }
@@ -135,7 +135,7 @@ nav .add:active { transform: scale(.95); }
 dialog { border: 0; padding: 0; color: inherit; background: var(--bg); width: 100%; max-width: 520px; max-height: none; margin: 0 auto; }
 dialog::backdrop { background: #000000a6; }
 dialog.full { height: 100%; }
-dialog.full > div { height: 100%; display: flex; flex-direction: column; padding: calc(8px + var(--top)) 16px calc(12px + var(--bottom)); }
+dialog.full > div { height: 100%; display: flex; flex-direction: column; padding: calc(8px + var(--top)) 16px max(12px, var(--bottom)); }
 dialog.pop { width: calc(100% - 40px); max-width: 400px; margin: auto; border-radius: 26px; background: var(--box); box-shadow: inset 0 0 0 1px var(--edge); }
 dialog.pop > div { padding: 22px; }
 dialog.pop p { color: var(--muted); margin-top: 6px; }
@@ -208,8 +208,11 @@ main .switch { margin: 12px 0 10px; }
 .empty .foot { justify-content: center; }
 main > .muted { margin: 0 4px; }
 .switch.triple { grid-template-columns: repeat(3, 1fr); }
-/* The iPhone status bar text is always white here, so the light look keeps a dark strip behind it. */
-[data-theme=light] body::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #060607; z-index: 3; }
+/* Keeps scrolled content out from behind the iPhone clock and Dynamic Island.
+   The clock is always white in a home screen app, so this strip stays dark in the light look too. */
+body::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #060607; z-index: 3; }
+/* A home screen app has no browser bars, so a sheet can use the whole screen. */
+@media (display-mode: standalone) { dialog.full { height: 100vh; } }
 [data-theme=light] dialog.full { background: linear-gradient(#060607, #060607) 0 0 / 100% var(--top) no-repeat var(--bg); }
 @media (max-width: 350px) { .top { grid-template-columns: 48px 1fr 48px; } }
 .tools { display: flex; }
