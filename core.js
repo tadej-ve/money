@@ -26,7 +26,7 @@ export function emptyState() {
       cat('refunds', 'income', 'Refunds', 'banknote'),
       cat('other-income', 'income', 'Other', 'ellipsis'),
     ],
-    entries: [], rules: [], lastBackup: null, changes: 0,
+    opening: null, entries: [], rules: [], lastBackup: null, changes: 0,
   };
 }
 
@@ -113,6 +113,50 @@ export function byDay(entries) {
   return [...days];
 }
 
+/* ---------- balance ---------- */
+
+const signed = (e) => e.type === 'income' ? e.amount : -e.amount;
+
+// Money on hand at the end of a day: the opening amount plus everything up to that day.
+export function balanceOn(state, date) {
+  let sum = state.opening || 0;
+  for (const e of state.entries) if (e.date <= date) sum += signed(e);
+  return sum;
+}
+
+// Makes today's balance match the real one. Income and expense totals stay as they are.
+export function setBalance(state, cents, today) {
+  state.opening = 0;
+  state.opening = cents - balanceOn(state, today);
+}
+
+export const firstDate = (state) => state.entries.reduce((min, e) => !min || e.date < min ? e.date : min, null);
+
+// One point per day, both ends included: [{ date, value }]
+export function balanceSeries(state, from, to) {
+  const moves = new Map();
+  for (const e of state.entries) if (e.date > from && e.date <= to) moves.set(e.date, (moves.get(e.date) || 0) + signed(e));
+  const out = [];
+  let value = balanceOn(state, from);
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    value += moves.get(date) || 0;
+    out.push({ date, value });
+  }
+  return out;
+}
+
+// Average of up to six finished months. A first month that began after the 7th is left out as incomplete.
+export function usualMonth(state, today) {
+  const first = firstDate(state);
+  if (!first) return null;
+  const start = first.slice(8) <= '07' ? first.slice(0, 7) : shiftMonth(first.slice(0, 7), 1);
+  const list = [];
+  for (let m = shiftMonth(today.slice(0, 7), -1); m >= start && list.length < 6; m = shiftMonth(m, -1)) list.push(totals(inMonth(state, m)));
+  if (!list.length) return null;
+  const mean = (k) => Math.round(list.reduce((n, t) => n + t[k], 0) / list.length);
+  return { months: list.length, income: mean('income'), expense: mean('expense') };
+}
+
 /* ---------- amount keypad ---------- */
 
 // The typed text always uses '.', whatever the phone's language shows.
@@ -175,6 +219,7 @@ export function readState(raw) {
   return {
     app: 'money', version: VERSION,
     currency: CURRENCIES.includes(raw.currency) ? raw.currency : 'EUR',
+    opening: Number.isSafeInteger(raw.opening) ? raw.opening : null,
     categories, entries, rules,
     lastBackup: validDate(raw.lastBackup) ? raw.lastBackup : null,
     changes: Number.isSafeInteger(raw.changes) && raw.changes > 0 ? raw.changes : 0,

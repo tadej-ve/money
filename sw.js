@@ -2,7 +2,7 @@
 // Change the number whenever any file changes: phones then fetch the new version.
 const CACHE = 'money-v1';
 const FILES = ['./', 'style.css', 'app.js', 'core.js', 'icons.js', 'manifest.webmanifest',
-  'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
+  'fonts/geist-latin-wght-normal.woff2', 'fonts/geist-latin-ext-wght-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png'];
 
 self.addEventListener('install', (e) => {

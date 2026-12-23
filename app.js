@@ -41,9 +41,34 @@ const shortDay = fmt({ day: 'numeric', month: 'short' });
 const fullDay = fmt({ day: 'numeric', month: 'short', year: 'numeric' });
 const monthName = (m) => fmt(m.slice(0, 4) === today.slice(0, 4) ? { month: 'long' } : { month: 'long', year: 'numeric' })(`${m}-01`);
 
-function money(cents, opts = {}) {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: state.currency, currencyDisplay: 'narrowSymbol', ...opts }).format(cents / 100);
+const currencyFormat = (opts) => new Intl.NumberFormat(locale, { style: 'currency', currency: state.currency, currencyDisplay: 'narrowSymbol', ...opts });
+const money = (cents) => currencyFormat().format(cents / 100);
+const withSign = (cents) => currencyFormat({ signDisplay: 'exceptZero' }).format(cents / 100);
+
+// Large amounts show the cents quieter than the rest.
+const bigMoney = (cents) => currencyFormat().formatToParts(cents / 100)
+  .map((p) => ['decimal', 'fraction', 'currency'].includes(p.type) ? h('span', { class: 'soft' }, p.value) : p.value);
+
+// What the keypad has typed so far, written the way this phone writes money.
+function typedMoney(text, minus) {
+  const [w, c] = (text || '0').split('.');
+  const parts = currencyFormat().formatToParts(1);
+  const at = (type) => parts.findIndex((p) => p.type === type);
+  const sign = parts[at('currency')].value;
+  const n = new Intl.NumberFormat(locale).format(Number(w)) + (c === undefined ? '' : decimal + c);
+  return (minus ? '−' : '') + (at('currency') < at('integer') ? sign + n : `${n} ${sign}`);
 }
+
+const keypad = (press) => h('div', { class: 'keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map((k) =>
+  h('button', { 'aria-label': k === 'back' ? 'Delete digit' : k === '.' ? 'Decimal point' : k, onclick: () => press(k) },
+    k === 'back' ? icon('delete') : k === '.' ? decimal : k)));
+
+// Lets a computer keyboard type into the keypad too.
+const listenKeys = (el, press) => el.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+  const k = e.key === 'Backspace' ? 'back' : e.key === ',' ? '.' : e.key;
+  if (/^(\d|\.|back)$/.test(k)) { e.preventDefault(); press(k); }
+});
 
 /* ---------- saved data ---------- */
 
@@ -52,6 +77,7 @@ let state = core.emptyState();
 let month = today.slice(0, 7);
 let tab = 'overview';
 let chartType = 'expense';
+let range = 3; // months shown on the balance line
 let openCat = null;
 let installPrompt = null;
 let locked = false; // true when the saved data can't be read: nothing is overwritten
@@ -142,34 +168,120 @@ function render() {
   const app = document.getElementById('app');
   if (locked) { app.replaceChildren(damaged()); return; }
   const entries = core.inMonth(state, month);
-  app.replaceChildren(hero(entries), h('main', {}, tab === 'overview' ? overview(entries) : spending(entries)), bottomBar());
+  app.replaceChildren(...(tab === 'overview' ? overview(entries) : insights(entries)), bottomBar());
 }
 
-function hero(entries) {
-  const { income, expense, left } = core.totals(entries);
-  const now = month === today.slice(0, 7);
-  const big = money(left);
-  const used = income ? Math.min(100, Math.round(expense / income * 100)) : 0;
-  const go = (n) => { month = core.shiftMonth(month, n); openCat = null; render(); };
-  return h('header', { class: 'hero' },
-    h('div', { class: 'bar' },
-      h('div', { class: 'months' },
-        h('button', { class: 'icon', 'aria-label': 'Previous month', onclick: () => go(-1) }, icon('chevron-left')),
-        h('button', { class: 'name', 'aria-label': `${monthName(month)}. Go to this month`, onclick: () => { month = today.slice(0, 7); openCat = null; render(); } }, monthName(month)),
-        h('button', { class: 'icon', 'aria-label': 'Next month', onclick: () => go(1) }, icon('chevron-right'))),
-      h('button', { class: 'icon', 'aria-label': 'Settings', onclick: settings }, icon('settings'))),
-    h('p', { class: 'label' }, now ? 'Left this month' : `Left in ${monthName(month)}`),
-    h('h1', { class: big.length > 10 ? 'long' : '' }, big),
-    h('div', { class: 'pair' },
-      h('div', {}, h('span', {}, 'Income'), h('b', { class: 'num' }, money(income))),
-      h('div', {}, h('span', {}, 'Expenses'), h('b', { class: 'num' }, money(expense)))),
-    income > 0 && meter(used));
+const goTo = (m) => () => { month = m; openCat = null; render(); };
+
+function header(title) {
+  return h('div', { class: 'bar' }, title, h('button', { class: 'icon', 'aria-label': 'Settings', onclick: settings }, icon('settings')));
 }
 
-function meter(percent) {
-  const fill = h('i');
-  fill.style.width = `${percent}%`;
-  return h('div', { class: 'meter', role: 'img', 'aria-label': `${percent}% of income spent` }, fill);
+function monthPicker() {
+  return h('div', { class: 'months' },
+    h('h2', {}, h('button', { onclick: goTo(today.slice(0, 7)), 'aria-label': `${monthName(month)}. Go to this month` }, monthName(month))),
+    h('button', { class: 'icon', 'aria-label': 'Previous month', onclick: goTo(core.shiftMonth(month, -1)) }, icon('chevron-left')),
+    h('button', { class: 'icon', 'aria-label': 'Next month', onclick: goTo(core.shiftMonth(month, 1)) }, icon('chevron-right')));
+}
+
+/* ---------- balance ---------- */
+
+function balancePanel() {
+  const now = core.balanceOn(state, today);
+  const label = h('span', {}), figure = h('span', { class: 'figure' });
+  const show = (point) => {
+    label.textContent = point ? fullDay(point.date) : 'Balance';
+    const value = point ? point.value : now;
+    figure.replaceChildren(...bigMoney(value));
+    figure.classList.toggle('long', money(value).length > 11);
+  };
+  show();
+  const first = core.firstDate(state);
+  const line = first && first < today && state.entries.length > 1;
+  return h('section', { class: 'balance' },
+    header(h('span')),
+    h('button', { class: 'now', onclick: balanceBox }, h('span', { class: 'label' }, label, icon('pencil')), figure),
+    h('p', { class: 'muted' }, outlook(now)),
+    line && balanceLine(first, show));
+}
+
+// With no fixed salary, how long the money lasts says more than a share of income.
+function outlook(now) {
+  if (now < 0) return 'You are below zero right now.';
+  const usual = core.usualMonth(state, today);
+  if (!usual || !usual.expense) return state.opening === null ? 'Counted from your entries so far.' : 'Updates with every entry you add.';
+  const months = now / usual.expense;
+  if (months > 24) return 'Covers more than 2 years of usual spending.';
+  if (months < 1) return 'Covers less than a month of usual spending.';
+  const n = Math.floor(months);
+  return `Covers about ${n} ${n === 1 ? 'month' : 'months'} of usual spending.`;
+}
+
+function draw(tag, attrs, ...children) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  el.append(...children);
+  return el;
+}
+
+function balanceLine(first, show) {
+  const wanted = core.addMonths(today, -range);
+  const points = core.balanceSeries(state, wanted > first ? wanted : first, today);
+  const W = Math.min(innerWidth, 520), H = 132, padY = 14, end = W - 24;
+  const values = points.map((p) => p.value);
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const x = (i) => i / (points.length - 1) * end;
+  const y = (v) => hi === lo ? H / 2 : padY + (hi - v) / (hi - lo) * (H - 2 * padY);
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
+  const rule = draw('line', { class: 'cursor', y1: 0, y2: H, visibility: 'hidden' });
+  const dot = draw('circle', { class: 'dot', r: 5 });
+  const place = (i) => { dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(values[i])); rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); };
+  place(points.length - 1);
+  const svg = draw('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${money(lo)}, highest ${money(hi)}.` },
+    draw('path', { class: 'area', d: `${path}L${end} ${H}L0 ${H}Z` }),
+    ...(lo < 0 && hi > 0 ? [draw('line', { class: 'zero', x1: 0, x2: W, y1: y(0), y2: y(0) })] : []),
+    rule, draw('path', { class: 'stroke', d: path }), dot);
+  const read = (e) => {
+    const box = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(points.length - 1, Math.round((e.clientX - box.left) / box.width * W / end * (points.length - 1))));
+    place(i); rule.setAttribute('visibility', 'visible'); show(points[i]);
+  };
+  const rest = () => { place(points.length - 1); rule.setAttribute('visibility', 'hidden'); show(); };
+  svg.addEventListener('pointerdown', read);
+  svg.addEventListener('pointermove', read);
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(t, rest);
+  return h('div', {}, svg, h('div', { class: 'ranges', role: 'group', 'aria-label': 'Period' },
+    [[1, '1 month'], [3, '3 months'], [6, '6 months'], [12, '1 year']].map(([n, name]) =>
+      h('button', { 'aria-pressed': String(range === n), onclick: () => { range = n; render(); } }, name))));
+}
+
+function balanceBox() {
+  const now = core.balanceOn(state, today);
+  let text = now ? core.fromCents(Math.abs(now)) : '', minus = now < 0, fresh = true;
+  const amount = h('div', { role: 'status' });
+  const paint = () => { amount.textContent = typedMoney(text, minus); amount.className = `amount ${text ? '' : 'zero'} ${amount.textContent.length > 11 ? 'long' : ''}`; };
+  const press = (key) => {
+    if (fresh && key !== 'back') text = '';
+    fresh = false; text = core.typeKey(text, key); paint();
+  };
+  const el = sheet('full', 'Set your balance', (close, redraw) => {
+    paint();
+    const side = (m) => () => { minus = m; redraw(); };
+    return [topBar('Set your balance', close), amount,
+      h('p', { class: 'muted center' }, 'Type what you really have today, for example what your bank shows. Your entries stay as they are.'),
+      h('div', { class: 'switch' }, h('button', { 'aria-pressed': String(!minus), onclick: side(false) }, 'I have'), h('button', { 'aria-pressed': String(minus), onclick: side(true) }, 'I owe')),
+      keypad(press),
+      h('button', { class: 'pill main', onclick: () => { const cents = core.toCents(text); close(); change(() => core.setBalance(state, minus ? -cents : cents, today), 'Balance updated'); } }, 'Save')];
+  });
+  listenKeys(el, press);
+}
+
+function balanceCard() {
+  if (state.opening !== null) return null;
+  return h('div', { class: 'card' }, h('b', {}, 'Start from your real balance'),
+    h('p', {}, 'Type what you have now. From then on every entry moves it up or down, like a bank account.'),
+    h('div', { class: 'actions' }, h('button', { class: 'pill main', onclick: balanceBox }, 'Set balance')));
 }
 
 function entryRow(e, withDate) {
@@ -183,10 +295,45 @@ function entryRow(e, withDate) {
 
 function overview(entries) {
   const name = (d) => d === today ? 'Today' : d === core.addDays(today, -1) ? 'Yesterday' : longDay(d);
-  return [installCard() || backupCard(),
-    entries.length ? core.byDay(entries).map(([d, list]) => h('section', {}, h('h2', { class: 'day' }, name(d)), list.map((e) => entryRow(e))))
-      : h('div', { class: 'empty' }, h('h2', {}, state.entries.length ? 'Nothing in this month' : 'Add your first entry'),
-        h('p', {}, 'Tap the plus, type the amount, then tap a category.'))];
+  const { income, expense, left } = core.totals(entries);
+  const cell = (label, value) => h('div', {}, h('span', {}, label), h('b', { class: 'num' }, value));
+  return [balancePanel(), h('main', {}, installCard() || balanceCard() || backupCard(),
+    monthPicker(),
+    h('div', { class: 'three' }, cell('In', money(income)), cell('Out', money(expense)), cell('Result', withSign(left))),
+    entries.length ? core.byDay(entries).map(([d, list]) => h('section', {}, h('h3', { class: 'day' }, name(d)), h('div', { class: 'group-box' }, list.map((e) => entryRow(e)))))
+      : h('div', { class: 'empty' }, h('h2', {}, state.entries.length ? 'Nothing in this month' : 'No entries yet'),
+        h('p', {}, 'Tap the plus, type the amount, then tap a category.')))];
+}
+
+/* ---------- insights ---------- */
+
+function insights(entries) {
+  const usual = core.usualMonth(state, today);
+  return [h('section', { class: 'plain' }, header(h('h1', {}, 'Insights'))),
+    h('main', {}, resultBars(),
+      usual && h('p', { class: 'muted' }, `Your usual month: ${money(usual.income)} in, ${money(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
+      monthPicker(), spending(entries))];
+}
+
+// Six months side by side: above the line you gained, below it you used savings.
+function resultBars() {
+  const now = today.slice(0, 7);
+  const end = month > now ? month : core.shiftMonth(month, 5) > now ? now : core.shiftMonth(month, 5);
+  const list = Array.from({ length: 6 }, (_, i) => { const m = core.shiftMonth(end, i - 5); return { m, value: core.totals(core.inMonth(state, m)).left }; });
+  const up = Math.max(0, ...list.map((t) => t.value)), down = Math.max(0, ...list.map((t) => -t.value));
+  const scale = 104 / (up + down || 1);
+  const chosen = list.find((t) => t.m === month);
+  return h('section', { class: 'results' },
+    h('p', { class: 'label' }, `Result in ${monthName(month)}`), h('p', { class: 'figure mid' }, bigMoney(chosen ? chosen.value : 0)),
+    h('div', { class: 'cols' }, list.map(({ m, value }) => {
+      const bar = h('i', { class: value < 0 ? 'neg' : '' });
+      bar.style.height = `${value ? Math.max(3, Math.abs(value) * scale) : 0}px`;
+      const top = h('span', { class: 'up' }, value > 0 && bar), bottom = h('span', { class: 'down' }, value < 0 && bar);
+      top.style.height = `${up || !down ? Math.max(3, up * scale) : 0}px`;
+      bottom.style.height = `${down * scale}px`;
+      return h('button', { 'aria-pressed': String(m === month), 'aria-label': `${monthName(m)}: ${withSign(value)}`, onclick: goTo(m) },
+        top, bottom, h('span', { class: 'm' }, fmt({ month: 'short' })(`${m}-01`)));
+    })));
 }
 
 function spending(entries) {
@@ -215,13 +362,13 @@ function bottomBar() {
   const item = (id, label, i) => h('button', { class: 'tab', 'aria-current': tab === id ? 'page' : undefined,
     onclick: () => { tab = id; openCat = null; render(); scrollTo(0, 0); } }, icon(i), label);
   return h('nav', { 'aria-label': 'Main' }, h('div', {},
-    item('overview', 'Overview', 'list'),
+    item('overview', 'Balance', 'list'),
     h('button', { class: 'add', 'aria-label': 'Add an entry', onclick: () => editor() }, icon('plus')),
-    item('categories', 'Categories', 'chart-no-axes-column')));
+    item('insights', 'Insights', 'chart-no-axes-column')));
 }
 
 function damaged() {
-  return h('main', { class: 'empty' }, h('h2', {}, 'Your data could not be read'),
+  return h('main', { class: 'empty damaged' }, h('h2', {}, 'Your data could not be read'),
     h('p', {}, 'Nothing was deleted. Save a copy of it first, then restore your latest backup.'),
     h('div', { class: 'foot' },
       h('button', { class: 'pill', onclick: () => deliver('money-damaged-copy.json', localStorage.getItem(KEY) || '') }, 'Save a copy'),
@@ -264,19 +411,15 @@ function editor(entry, rule) {
     freq: rule?.freq || '',
   };
   let fresh = Boolean(old); // the first key replaces an existing amount
+  const afterEl = h('p', { class: 'after muted num' });
   let el, amountEl, done = false;
 
-  const shown = () => {
-    const [w, c] = (d.text || '0').split('.');
-    const symbol = new Intl.NumberFormat(locale, { style: 'currency', currency: state.currency, currencyDisplay: 'narrowSymbol' }).formatToParts(1);
-    const before = symbol.findIndex((p) => p.type === 'currency') < symbol.findIndex((p) => p.type === 'integer');
-    const sign = symbol.find((p) => p.type === 'currency').value;
-    const n = new Intl.NumberFormat(locale).format(Number(w)) + (c === undefined ? '' : decimal + c);
-    return before ? sign + n : `${n} ${sign}`;
-  };
+  const shown = () => typedMoney(d.text);
   const paint = () => {
     amountEl.textContent = shown();
-    amountEl.className = `amount ${d.text ? '' : 'zero'} ${shown().length > 10 ? 'long' : ''}`;
+    amountEl.className = `amount ${d.text ? '' : 'zero'} ${shown().length > 11 ? 'long' : ''}`;
+    const cents = core.toCents(d.text);
+    afterEl.textContent = old || !cents || d.date > today ? '' : `Balance after: ${money(core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents))}`;
   };
   const press = (key) => {
     if (fresh && key !== 'back') d.text = '';
@@ -329,7 +472,7 @@ function editor(entry, rule) {
           h('button', { 'aria-pressed': String(d.type === 'expense'), onclick: setType('expense') }, 'Expense'),
           h('button', { 'aria-pressed': String(d.type === 'income'), onclick: setType('income') }, 'Income')),
         old ? h('button', { class: 'icon red', 'aria-label': rule ? 'Stop repeating' : 'Delete entry', onclick: remove }, icon('trash-2')) : h('span')),
-      amountEl,
+      amountEl, afterEl,
       h('div', { class: 'extras' },
         !rule && h('label', { class: `chip ${d.date !== today ? 'on' : ''}` }, icon('calendar'),
           h('span', {}, d.date === today ? 'Today' : shortDay(d.date)),
@@ -344,17 +487,11 @@ function editor(entry, rule) {
       h('div', { class: 'cats' }, state.categories.filter((c) => c.type === d.type && (!c.hidden || c.id === d.cat)).map((c) =>
         h('button', { 'aria-pressed': old ? String(d.cat === c.id) : undefined,
           onclick: () => { d.cat = c.id; old ? draw() : commit(close); } }, h('span', { class: 'badge' }, icon(c.icon)), h('span', {}, c.name)))),
-      h('div', { class: 'keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map((k) =>
-        h('button', { 'aria-label': k === 'back' ? 'Delete digit' : k === '.' ? 'Decimal point' : k, onclick: () => press(k) },
-          k === 'back' ? icon('delete') : k === '.' ? decimal : k))),
+      keypad(press),
       old && h('button', { class: 'pill main', onclick: () => commit(close) }, 'Save'),
     ];
   });
-  el.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
-    const k = e.key === 'Backspace' ? 'back' : e.key === ',' ? '.' : e.key;
-    if (/^(\d|\.|back)$/.test(k)) { e.preventDefault(); press(k); }
-  });
+  listenKeys(el, press);
 }
 
 function noteBox(d, draw) {
@@ -381,6 +518,7 @@ function settings() {
       row('plus', 'Add a category', '', () => categoryBox(null, type)));
     return [topBar('Settings', close), h('div', { class: 'scroll' },
       h('section', { class: 'group' }, h('h3', {}, 'Your data'),
+        row('banknote', 'Set your balance', 'If it no longer matches your bank', balanceBox),
         row('download', 'Back up', state.lastBackup ? `Last backup ${fullDay(state.lastBackup)}` : 'No backup yet', backup),
         row('upload', 'Restore a backup', 'Replaces what is in the app now', restore),
         h('p', { class: 'muted' }, 'Everything stays on this phone. Backup files are not encrypted, so keep them somewhere private.')),
@@ -392,7 +530,7 @@ function settings() {
           : h('p', { class: 'muted' }, 'None yet. When you add an entry, tap Repeat first.')),
       cats('expense', 'Expense categories'), cats('income', 'Income categories'),
       h('section', { class: 'group' }, h('h3', {}, 'General'),
-        h('label', { class: 'row pick' }, icon('banknote'), h('span', { class: 'text' }, h('span', { class: 'title' }, 'Currency')), h('span', {}, state.currency),
+        h('label', { class: 'row pick' }, icon('wallet'), h('span', { class: 'text' }, h('span', { class: 'title' }, 'Currency')), h('span', {}, state.currency),
           h('select', { 'aria-label': 'Currency', onchange: (e) => change(() => { state.currency = e.target.value; }) },
             core.CURRENCIES.map((c) => h('option', { value: c, selected: c === state.currency }, c)))),
         row('trash-2', 'Delete everything', '', () => ask('Delete everything?', 'All entries, recurring entries and your own categories will be removed from this phone. Only a backup file can bring them back.',
@@ -498,6 +636,7 @@ function refresh() {
   render();
 }
 
+addEventListener('resize', () => { if (innerWidth !== render.width) { render.width = innerWidth; render(); } });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; render(); });
 addEventListener('appinstalled', () => { installPrompt = null; render(); });
 addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) refresh(); });

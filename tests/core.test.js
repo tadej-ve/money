@@ -55,3 +55,30 @@ test('damaged or foreign backups are refused', () => {
     assert.throws(() => c.readState(broken(fn)));
   assert.throws(() => c.readState(null)); assert.throws(() => c.readState([]));
 });
+
+const at = (type, amount, date) => ({ id: date + type, type, amount, cat: type === 'income' ? 'salary' : 'home', note: '', date });
+test('balance carries over months, can go below zero, and ignores the future', () => {
+  const s = c.emptyState();
+  s.entries.push(at('income', 1000, '2026-01-10'), at('expense', 2500, '2026-02-10'), at('expense', 100, '2026-03-20'));
+  assert.equal(c.balanceOn(s, '2026-01-31'), 1000);
+  assert.equal(c.balanceOn(s, '2026-03-01'), -1500);
+  c.setBalance(s, 50000, '2026-03-01');
+  assert.equal(c.balanceOn(s, '2026-03-01'), 50000);
+  assert.equal(c.balanceOn(s, '2026-03-20'), 49900);
+  c.setBalance(s, -300, '2026-03-20');
+  assert.equal(c.balanceOn(s, '2026-03-20'), -300);
+  assert.deepEqual(c.totals(s.entries), { income: 1000, expense: 2600, left: -1600 });
+});
+test('balance series matches the balance on every day', () => {
+  const s = c.emptyState(); s.opening = 700;
+  s.entries.push(at('income', 1000, '2026-01-10'), at('expense', 300, '2026-01-12'), at('expense', 5, '2026-01-20'));
+  const line = c.balanceSeries(s, '2026-01-10', '2026-01-15');
+  assert.equal(line.length, 6);
+  for (const p of line) assert.equal(p.value, c.balanceOn(s, p.date));
+});
+test('usual month skips the running month and an incomplete first month', () => {
+  const s = c.emptyState();
+  assert.equal(c.usualMonth(s, '2026-04-10'), null);
+  s.entries.push(at('expense', 999, '2026-01-20'), at('expense', 200, '2026-02-03'), at('income', 600, '2026-03-03'), at('expense', 5000, '2026-04-02'));
+  assert.deepEqual(c.usualMonth(s, '2026-04-10'), { months: 2, income: 300, expense: 100 });
+});
