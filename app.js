@@ -212,8 +212,8 @@ function balancePanel() {
   const first = core.firstDate(state);
   const line = first && first < today && state.entries.length > 1;
   return h('section', { class: 'balance' },
-    header(h('span')),
-    h('button', { class: 'now', onclick: balanceBox }, h('span', { class: 'label' }, label, icon('pencil')), figure),
+    header(h('button', { class: 'label', onclick: balanceBox }, label, icon('pencil'))),
+    h('button', { class: 'now', 'aria-label': 'Set your balance', onclick: balanceBox }, figure),
     h('p', { class: 'muted' }, outlook(now)),
     line && balanceLine(first, show));
 }
@@ -650,6 +650,12 @@ function refresh() {
 }
 
 addEventListener('resize', () => { if (innerWidth !== render.width) { render.width = innerWidth; render(); } });
+// Lists pass softly blurred behind the clock and Dynamic Island, only while something is scrolled there.
+addEventListener('scroll', (e) => {
+  const area = e.target === document ? document.documentElement : e.target;
+  const owner = e.target === document ? area : area.closest('dialog');
+  if (owner && (e.target === document || area.classList.contains('scroll'))) owner.classList.toggle('scrolled', area.scrollTop > 4);
+}, { capture: true, passive: true });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; render(); });
 addEventListener('appinstalled', () => { installPrompt = null; render(); });
 addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) refresh(); });

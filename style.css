@@ -9,6 +9,7 @@
   --bg: #060607; --box: #121214; --edge: #ffffff12; --soft: #1e1e21; --line: #232327; --raise: #3a3a3f; --float: #1a1a1dd9;
   --ink: #f5f5f3; --muted: #96969c; --main: #f5f5f3; --on-main: #0b0b0c;
   --in: #86d9b0; --loss: #ee9279; --danger: #ff8f82; --on-danger: #2a0502;
+  --glow: radial-gradient(130% 400px at 50% -40px, #2b2b31, transparent) no-repeat; --veil: #18181cc4; --cover: #101013f2;
   --tone: .26; --wash: .2;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -17,6 +18,8 @@
   --bg: #f5f5f4; --box: #fff; --edge: #0000000a; --soft: #ebebe9; --line: #e8e8e5; --raise: #fff; --float: #ffffffe0;
   --ink: #131312; --muted: #696965; --main: #131312; --on-main: #fff;
   --in: #1c6b4c; --loss: #b1492f; --danger: #ab2f23; --on-danger: #fff;
+  /* The iPhone clock is always white in a home screen app, so the light look shades softly behind it. */
+  --glow: linear-gradient(#55555b, #f5f5f400 calc(var(--top) * 1.5)) no-repeat; --veil: #55555bd9; --cover: #f5f5f4f2;
   --tone: .16; --wash: .1;
 }
 
@@ -41,6 +44,7 @@ svg .tone { opacity: var(--tone); }
 .icon:active { background: var(--soft); }
 .balance, .plain { padding: calc(10px + var(--top)) 24px 0; }
 .plain h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; }
+.bar .label { min-height: 44px; }
 .balance .now { display: block; text-align: left; width: 100%; }
 .label { font-weight: 500; color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 6px; }
 .label svg { width: 13px; height: 13px; }
@@ -209,12 +213,22 @@ main .switch { margin: 12px 0 10px; }
 .empty .foot { justify-content: center; }
 main > .muted { margin: 0 4px; }
 .switch.triple { grid-template-columns: repeat(3, 1fr); }
-/* Keeps scrolled content out from behind the iPhone clock and Dynamic Island.
-   The clock is always white in a home screen app, so this strip stays dark in the light look too. */
-body::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #060607; z-index: 3; }
+/* The screen runs up behind the clock and Dynamic Island as one surface.
+   Buttons and titles start below it; only the background and passing lists go under. */
+body, dialog.full { background: var(--glow) var(--bg); }
+body::before, dialog.full .top::before { content: ''; position: fixed; inset: 0 0 auto; height: calc(var(--top) + 30px); z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(var(--veil), transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.scrolled body::before, dialog.scrolled .top::before { opacity: 1; }
+dialog.full > div:has(> .scroll) { padding-top: 0; padding-bottom: 0; position: relative; }
+dialog.full > div > .top:has(+ .scroll) { position: absolute; inset: 0 0 auto; z-index: 1; padding: calc(8px + var(--top)) 16px 0; }
+/* In sheets the title stays readable: the cover is solid behind it, then fades out. */
+dialog.full .top::before { position: absolute; height: calc(var(--top) + 86px); z-index: -1;
+  background: linear-gradient(var(--veil), var(--cover) var(--top));
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+dialog.full > div > .scroll { padding-top: calc(48px + var(--top)); padding-bottom: calc(28px + var(--bottom)); margin: 0 -16px; padding-inline: 20px; }
 /* A home screen app has no browser bars, so a sheet can use the whole screen. */
 @media (display-mode: standalone) { dialog.full { height: 100vh; } }
-[data-theme=light] dialog.full { background: linear-gradient(#060607, #060607) 0 0 / 100% var(--top) no-repeat var(--bg); }
 @media (max-width: 350px) { .top { grid-template-columns: 48px 1fr 48px; } }
 .tools { display: flex; }
 @media (max-width: 350px) { .cats button { padding: 0 2px; font-size: 11px; letter-spacing: -.03em; } }
