@@ -12,3 +12,5 @@ const theme = {
 theme.system.addEventListener('change', () => theme.apply());
 theme.apply();
 window.moneyTheme = theme;
+// Safari can miss display-mode in a home screen app, so its own flag counts too.
+document.documentElement.toggleAttribute('data-standalone', navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);

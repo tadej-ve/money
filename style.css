@@ -11,7 +11,7 @@
   --in: #7fd6ab; --out: #f08c86; --danger: #ff8f82; --on-danger: #2a0502;
   --glow: radial-gradient(130% 400px at 50% -40px, #2b2b31, transparent) no-repeat;
   --tone: .26; --wash: .2;
-  --top: env(safe-area-inset-top, 0px); --start: max(14px, calc(var(--top) - 4px)); /* the island ends about 11px above the safe area */ --bottom: env(safe-area-inset-bottom, 0px);
+  --top: env(safe-area-inset-top, 0px); --start: max(14px, calc(var(--top) * 1.34)); /* iOS blurs the page to about 35px below the safe area */ --bottom: env(safe-area-inset-bottom, 0px);
 }
 :root[data-theme=light] {
   color-scheme: light;
@@ -120,7 +120,7 @@ h2 { font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 .detail .row { min-height: 50px; }
 
 /* Floating menu, with the add button beside it: the list fades out behind them */
-nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 6px)); display: flex; justify-content: center; gap: 10px; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
+nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 12px)); display: flex; justify-content: center; gap: 10px; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
 nav > * { pointer-events: auto; }
 nav > div { flex: 0 1 276px; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 34px; background: var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 0 0 1px var(--edge), 0 10px 30px #00000040; }
 nav .tab { height: 56px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--muted); }
@@ -220,7 +220,7 @@ dialog.full > div > .scroll { padding-top: calc(46px + var(--start)); padding-bo
 
 /* Opening of each screen */
 .lead { padding: var(--start) 24px 0; text-align: center; }
-.lead .label { justify-content: center; gap: 0; height: 32px; font-size: 15px; }
+.lead .label { justify-content: center; gap: 0; height: 28px; font-size: 15px; }
 .lead .label .icon { margin: 0 -44px 0 -6px; color: var(--muted); }
 .lead .label .icon svg { width: 20px; height: 20px; }
 .lead .title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 32px; }
@@ -236,8 +236,9 @@ main > .center { max-width: 38ch; margin: 6px auto 0; }
 .chart.income .track i { background: var(--in); }
 .cols i.pos { background: var(--in); }
 .cols i.neg { background: var(--out); }
-/* A home screen app has no browser bars, so a sheet can use the whole screen. */
-@media (display-mode: standalone) { dialog.full { height: 100vh; } }
+/* iOS opens a home screen app one status bar too short, and lifts the menu by as much, unless the page is as tall as the screen. */
+[data-standalone] { min-height: min(100lvh, calc(100% + var(--top))); }
+[data-standalone] dialog.full { height: 100vh; }
 @media (max-width: 350px) { .top { grid-template-columns: 48px 1fr 48px; } }
 @media (max-width: 350px) { .cats button { padding: 0 2px; font-size: 11px; letter-spacing: -.03em; } }
 /* Numbers */
