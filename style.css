@@ -11,7 +11,7 @@
   --in: #7fd6ab; --out: #f08c86; --danger: #ff8f82; --on-danger: #2a0502;
   --glow: radial-gradient(130% 400px at 50% -40px, #2b2b31, transparent) no-repeat;
   --tone: .26; --wash: .2;
-  --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
+  --top: env(safe-area-inset-top, 0px); --start: max(14px, calc(var(--top) - 4px)); /* the island ends about 11px above the safe area */ --bottom: env(safe-area-inset-bottom, 0px);
 }
 :root[data-theme=light] {
   color-scheme: light;
@@ -19,7 +19,7 @@
   --ink: #131312; --muted: #696965; --main: #131312; --on-main: #fff;
   --in: #17704b; --out: #b83a3a; --danger: #ab2f23; --on-danger: #fff;
   /* The iPhone clock is always white in a home screen app, so the light look shades softly behind it. */
-  --glow: linear-gradient(#55555b, #f5f5f400 calc(var(--top) * 1.5)) no-repeat;
+  --glow: linear-gradient(#55555b, #f5f5f400 var(--top)) no-repeat;
   --tone: .16; --wash: .1;
 }
 
@@ -201,7 +201,7 @@ dialog.pop .actions { display: flex; justify-content: flex-end; gap: 8px; margin
 #toast > div { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 18px; min-height: 48px; font-weight: 600; font-size: 15px; }
 #toast > div > span { padding: 8px 10px 8px 0; }
 #toast button { min-height: 44px; padding: 0 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-#toast.high { bottom: auto; top: calc(12px + var(--top)); }
+#toast.high { bottom: auto; top: var(--start); }
 main .switch { margin: 12px 0 10px; }
 .damaged { padding-top: calc(80px + var(--top)); }
 .empty .foot { justify-content: center; }
@@ -211,15 +211,15 @@ main > .muted { margin: 0 4px; }
 dialog.full { background: var(--glow), var(--bg); }
 #app::before, #app::after, dialog.full .top::before { content: ''; position: fixed; inset: 0 0 auto; pointer-events: none; background: var(--glow), var(--bg); }
 #app::before { height: 420px; z-index: -1; }
-#app::after { height: calc(var(--top) + 30px); z-index: 1; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
-dialog.full > div { padding-top: calc(16px + var(--top)); }
+#app::after { height: calc(var(--top) + 3px); z-index: 1; -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
+dialog.full > div { padding-top: var(--start); }
 dialog.full > div:has(> .scroll) { padding-top: 0; padding-bottom: 0; position: relative; }
-dialog.full > div > .top:has(+ .scroll) { position: absolute; inset: 0 0 auto; z-index: 1; padding: calc(16px + var(--top)) 16px 0; }
-dialog.full .top:has(+ .scroll)::before { position: absolute; height: calc(var(--top) + 88px); z-index: -1; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
-dialog.full > div > .scroll { padding-top: calc(62px + var(--top)); padding-bottom: calc(28px + var(--bottom)); margin: 0 -16px; padding-inline: 20px; }
+dialog.full > div > .top:has(+ .scroll) { position: absolute; inset: 0 0 auto; z-index: 1; padding: var(--start) 16px 0; }
+dialog.full .top:has(+ .scroll)::before { position: absolute; height: calc(var(--start) + 68px); z-index: -1; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+dialog.full > div > .scroll { padding-top: calc(46px + var(--start)); padding-bottom: calc(28px + var(--bottom)); margin: 0 -16px; padding-inline: 20px; }
 
 /* Opening of each screen */
-.lead { padding: calc(max(var(--top), 20px) + 22px) 24px 0; text-align: center; }
+.lead { padding: var(--start) 24px 0; text-align: center; }
 .lead .label { justify-content: center; gap: 0; height: 32px; font-size: 15px; }
 .lead .label .icon { margin: 0 -44px 0 -6px; color: var(--muted); }
 .lead .label .icon svg { width: 20px; height: 20px; }

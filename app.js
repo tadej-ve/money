@@ -235,7 +235,7 @@ function outlook(now) {
 function balanceLine(first, show) {
   const wanted = core.addMonths(today, -range);
   const points = core.balanceSeries(state, wanted > first ? wanted : first, today);
-  const W = Math.min(innerWidth, 520), H = 132, padY = 14, end = W - 24;
+  const W = Math.min(innerWidth, 520), H = 156, padY = 14, end = W - 24;
   const values = points.map((p) => p.value);
   const lo = Math.min(...values), hi = Math.max(...values);
   const x = (i) => i / (points.length - 1) * end;
