@@ -82,3 +82,37 @@ test('usual month skips the running month and an incomplete first month', () => 
   s.entries.push(at('expense', 999, '2026-01-20'), at('expense', 200, '2026-02-03'), at('income', 600, '2026-03-03'), at('expense', 5000, '2026-04-02'));
   assert.deepEqual(c.usualMonth(s, '2026-04-10'), { months: 2, income: 300, expense: 100 });
 });
+test('periods: three months end with the month, a year is the calendar year, all time covers every entry', () => {
+  const s = c.emptyState();
+  assert.deepEqual(c.periodOf(s, 'all', '2026-05', '2026-12-23'), { from: '2026-12', to: '2026-12' });
+  s.entries.push(at('expense', 100, '2025-11-30'), at('expense', 200, '2026-01-01'), at('expense', 400, '2026-12-31'), at('expense', 800, '2027-01-01'));
+  const sum = (kind, m) => c.totals(c.inPeriod(s, c.periodOf(s, kind, m, '2026-12-23'))).expense;
+  assert.equal(sum('month', '2026-01'), 200);
+  assert.equal(sum('quarter', '2026-01'), 300);
+  assert.equal(sum('year', '2026-06'), 600);
+  assert.equal(sum('all', '2026-06'), 1500);
+});
+test('bars always include the chosen period', () => {
+  const s = c.emptyState();
+  s.entries.push(at('expense', 100, '2026-08-02'));
+  const months = (kind, m, today = '2026-12-23') => c.columns(s, kind, m, today).map((x) => x.from);
+  assert.deepEqual(months('month', '2026-12'), ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+  assert.equal(months('quarter', '2026-12').at(-1), '2026-12');
+  for (const m of ['2025-02', '2026-10', '2026-12', '2027-03']) for (const kind of ['month', 'quarter']) {
+    const { from, to } = c.periodOf(s, kind, m, '2026-12-23');
+    assert.equal(months(kind, m).length, 6);
+    assert(months(kind, m).includes(from) && months(kind, m).includes(to), `${kind} ${m}`);
+  }
+  assert.equal(months('year', '2026-03').length, 12);
+  assert.equal(months('all', '2026-03').length, 6);
+  s.entries.push(at('expense', 100, '2024-02-10'));
+  assert.deepEqual(c.columns(s, 'all', '2026-03', '2026-12-23').map((x) => [x.from, x.to]), [['2024-01', '2024-12'], ['2025-01', '2025-12'], ['2026-01', '2026-12']]);
+});
+test('monthly average uses only finished, complete months of the period', () => {
+  const s = c.emptyState();
+  const avg = (span, today) => c.monthlyAverage(s, s.entries, span, today);
+  assert.equal(avg({ from: '2026-01', to: '2026-03' }, '2026-03-10'), null);
+  s.entries.push(at('expense', 900, '2026-01-20'), at('expense', 300, '2026-02-03'), at('expense', 5000, '2026-04-02'));
+  assert.deepEqual(avg({ from: '2026-01', to: '2026-12' }, '2026-04-10'), { months: 2, amount: 150 });
+  assert.equal(avg({ from: '2026-04', to: '2026-04' }, '2026-04-10'), null);
+});

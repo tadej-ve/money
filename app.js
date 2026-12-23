@@ -89,7 +89,8 @@ let month = today.slice(0, 7);
 let tab = 'overview';
 let chartType = 'expense';
 let range = 3; // months shown on the balance line
-let openCat = null;
+let period = 'month'; // what Insights adds up
+let redrawPage = null; // keeps an open category page up to date
 let installPrompt = null;
 let locked = false; // true when the saved data can't be read: nothing is overwritten
 
@@ -139,8 +140,9 @@ function toast(message, action, run) {
   toast.hide = hide;
   hide();
   el.append(h('div', {}, h('span', {}, message), action && h('button', { onclick: () => { hide(); run(); } }, action)));
-  el.className = document.querySelector('dialog.full[open]') ? 'high' : ''; // keeps the keypad clear
-  // The popover layer keeps the message above an open sheet.
+  el.className = document.querySelector('dialog[open] .keys') ? 'high' : ''; // keeps the keypad clear
+  // An open sheet blocks taps on everything outside it, so the message moves inside. The popover layer keeps it on top.
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(el);
   if (el.showPopover) { el.popover = 'manual'; el.showPopover(); }
   toast.timer = setTimeout(hide, action ? 6000 : 4000);
 }
@@ -150,14 +152,18 @@ function sheet(kind, label, build) {
   const close = () => el.close();
   const draw = () => {
     const top = el.querySelector('.scroll')?.scrollTop || 0;
-    el.replaceChildren(h('div', {}, build(close, draw)));
+    const page = h('div', {}, build(close, draw));
+    if (el.page) el.page.replaceWith(page); else el.append(page);
+    el.page = page;
     const area = el.querySelector('.scroll');
     if (area) area.scrollTop = top;
   };
   draw();
+  el.redraw = draw;
   el.addEventListener('close', () => {
+    const message = document.getElementById('toast');
+    if (el.contains(message)) { toast.hide(); document.body.append(message); } // a message about this sheet makes no sense after it
     el.remove();
-    if (document.getElementById('toast').className === 'high') toast.hide(); // a hint about this sheet makes no sense after it
   });
   if (kind === 'pop') el.addEventListener('click', (e) => { if (e.target === el) close(); });
   document.body.append(el);
@@ -181,12 +187,12 @@ function ask(title, text, action, run, danger) {
 
 function render() {
   const app = document.getElementById('app');
-  if (locked) { app.replaceChildren(damaged()); return; }
-  const entries = core.inMonth(state, month);
-  app.replaceChildren(...(tab === 'overview' ? overview(entries) : tab === 'insights' ? insights(entries) : settings()), bottomBar());
+  if (locked) { app.replaceChildren(damaged()); redrawPage?.(); return; }
+  app.replaceChildren(...(tab === 'overview' ? overview(core.inMonth(state, month)) : tab === 'insights' ? insights() : settings()), bottomBar());
+  redrawPage?.();
 }
 
-const goTo = (m) => () => { month = m; openCat = null; render(); };
+const goTo = (m, p = period) => () => { month = m; period = p; render(); };
 
 // Every screen opens the same way: one centred line below the Dynamic Island, with nothing beside it.
 const eye = () => h('button', { class: 'icon', 'aria-label': hidden ? 'Show sums' : 'Hide sums', onclick: toggleHidden }, icon(hidden ? 'eye-off' : 'eye'));
@@ -299,10 +305,10 @@ const entryAmount = (e) => h('span', { class: `num ${e.type === 'income' ? 'plus
 
 function entryRow(e, withDate) {
   const c = category(e.cat);
-  const sub = [withDate && shortDay(e.date), e.note, e.rule && 'Recurring'].filter(Boolean).join(' · ');
+  const sub = [e.note, e.rule && 'Recurring'].filter(Boolean).join(' · ');
   return h('button', { class: 'row', onclick: () => editor(e) },
     !withDate && h('span', { class: 'badge' }, icon(c.icon)),
-    h('span', { class: 'text' }, h('span', { class: 'title' }, c.name), sub && h('span', { class: 'muted' }, sub)),
+    h('span', { class: 'text' }, h('span', { class: 'title' }, !withDate ? c.name : e.date.slice(0, 4) === today.slice(0, 4) ? longDay(e.date) : fullDay(e.date)), sub && h('span', { class: 'muted' }, sub)),
     entryAmount(e));
 }
 
@@ -320,59 +326,122 @@ function overview(entries) {
 
 /* ---------- insights ---------- */
 
-function insights(entries) {
-  const usual = core.usualMonth(state, today);
-  return [resultBars(),
-    h('main', {}, usual && h('p', { class: 'muted center' }, `Your usual month: ${sum(usual.income)} in, ${sum(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
-      monthPicker(), spending(entries))];
+const PERIOD_NAMES = { month: 'Month', quarter: '3 months', year: 'Year', all: 'All time' };
+const monthShort = (m, year) => fmt({ month: 'short', ...(year && { year: 'numeric' }) })(`${m}-01`);
+
+function periodName({ from, to }) {
+  if (period === 'month') return monthName(from);
+  if (period === 'year') return from.slice(0, 4);
+  if (period === 'all') return 'All time';
+  const split = from.slice(0, 4) !== to.slice(0, 4);
+  return `${monthShort(from, split)} to ${monthShort(to, split || to.slice(0, 4) !== today.slice(0, 4))}`;
+}
+const during = (span) => period === 'all' ? 'in total' : period === 'quarter' ? `from ${periodName(span)}` : `in ${periodName(span)}`;
+
+const periodChoice = () => h('div', { class: 'ranges', role: 'group', 'aria-label': 'Period' }, Object.entries(PERIOD_NAMES).map(([p, name]) =>
+  h('button', { 'aria-pressed': String(period === p), onclick: goTo(month, p) }, name)));
+
+function periodPicker(span) {
+  const name = periodName(span), step = core.PERIODS[period], unit = PERIOD_NAMES[period].toLowerCase();
+  if (!step) return h('div', { class: 'months' }, h('h2', {}, name));
+  return h('div', { class: 'months' },
+    h('h2', {}, h('button', { onclick: goTo(today.slice(0, 7)), 'aria-label': `${name}. Go to today` }, name)),
+    h('button', { class: 'icon', 'aria-label': `Previous ${unit}`, onclick: goTo(core.shiftMonth(month, -step)) }, icon('chevron-left')),
+    h('button', { class: 'icon', 'aria-label': `Next ${unit}`, onclick: goTo(core.shiftMonth(month, step)) }, icon('chevron-right')));
 }
 
-// Six months side by side: above the line you gained, below it you used savings.
-function resultBars() {
-  const now = today.slice(0, 7);
-  const end = month > now ? month : core.shiftMonth(month, 5) > now ? now : core.shiftMonth(month, 5);
-  const list = Array.from({ length: 6 }, (_, i) => { const m = core.shiftMonth(end, i - 5); return { m, value: core.totals(core.inMonth(state, m)).left }; });
+// Bars for the chosen period and the time around it. Tapping one opens that month or year.
+function bars(span, valueOf, colour, say) {
+  const list = core.columns(state, period, month, today).map((c) => ({ ...c, value: valueOf(core.inPeriod(state, c)) }));
   const up = Math.max(0, ...list.map((t) => t.value)), down = Math.max(0, ...list.map((t) => -t.value));
   const scale = 104 / (up + down || 1);
-  const chosen = list.find((t) => t.m === month);
-  return h('section', { class: 'lead results' },
-    h('h1', { class: 'label' }, `Result in ${monthName(month)}`, eye()), h('p', { class: 'figure' }, bigMoney(chosen ? chosen.value : 0)),
-    h('div', { class: 'cols' }, list.map(({ m, value }) => {
-      const bar = h('i', { class: value < 0 ? 'neg' : 'pos' });
-      bar.style.height = `${value ? Math.max(3, Math.abs(value) * scale) : 0}px`;
-      const top = h('span', { class: 'up' }, value > 0 && bar), bottom = h('span', { class: 'down' }, value < 0 && bar);
-      top.style.height = `${up || !down ? Math.max(3, up * scale) : 0}px`;
-      bottom.style.height = `${down * scale}px`;
-      return h('button', { 'aria-pressed': String(m === month), 'aria-label': `${monthName(m)}: ${signedSum(value)}`, onclick: goTo(m) },
-        top, bottom, h('span', { class: 'm' }, fmt({ month: 'short' })(`${m}-01`)));
-    })));
+  const now = today.slice(0, 7);
+  const el = h('div', { class: 'cols' }, list.map(({ from, to, value }) => {
+    const year = from !== to;
+    const bar = h('i', { class: colour(value) });
+    bar.style.height = `${value ? Math.max(3, Math.abs(value) * scale) : 0}px`;
+    const top = h('span', { class: 'up' }, value > 0 && bar), bottom = h('span', { class: 'down' }, value < 0 && bar);
+    top.style.height = `${up || !down ? Math.max(3, up * scale) : 0}px`;
+    bottom.style.height = `${down * scale}px`;
+    return h('button', { 'aria-pressed': String(from >= span.from && to <= span.to || year), 'aria-label': `${year ? from.slice(0, 4) : monthName(from)}: ${say(value)}`,
+      onclick: year ? goTo(from.slice(0, 4) === now.slice(0, 4) ? now : to, 'year') : goTo(from, period === 'quarter' ? 'quarter' : 'month') },
+      top, bottom, h('span', { class: 'm' }, year ? from.slice(0, 4) : list.length > 7 ? fmt({ month: 'narrow' })(`${from}-01`) : monthShort(from)));
+  }));
+  el.style.gridTemplateColumns = `repeat(${list.length}, 1fr)`;
+  return el;
 }
 
-function spending(entries) {
+const averageLine = (entries, span) => {
+  const usual = period !== 'month' && core.monthlyAverage(state, entries, span, today);
+  return usual && `${sum(usual.amount)} a month on average, from ${usual.months} full ${usual.months === 1 ? 'month' : 'months'}`;
+};
+
+function insights() {
+  const span = core.periodOf(state, period, month, today);
+  const entries = core.inPeriod(state, span);
+  const usual = period === 'month' && core.usualMonth(state, today);
+  const left = (list) => core.totals(list).left;
+  // Above the line you gained, below it you used savings.
+  return [h('section', { class: 'lead results' },
+    h('h1', { class: 'label' }, `Result ${during(span)}`, eye()), h('p', { class: 'figure' }, bigMoney(left(entries))),
+    bars(span, left, (v) => v < 0 ? 'neg' : 'pos', signedSum), periodChoice()),
+  h('main', {}, usual && h('p', { class: 'muted center usual' }, `Your usual month: ${sum(usual.income)} in, ${sum(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
+    periodPicker(span), spending(entries, span))];
+}
+
+function spending(entries, span) {
   const rows = core.byCategory(entries, chartType);
-  const set = (t) => () => { chartType = t; openCat = null; render(); };
-  const top = rows[0]?.amount;
+  const set = (t) => () => { chartType = t; render(); };
+  const mine = entries.filter((e) => e.type === chartType), average = averageLine(mine, span);
   return [
     h('div', { class: 'switch', role: 'group', 'aria-label': 'Show' },
       h('button', { 'aria-pressed': String(chartType === 'expense'), onclick: set('expense') }, 'Expenses'),
       h('button', { 'aria-pressed': String(chartType === 'income'), onclick: set('income') }, 'Income')),
-    rows.length ? h('div', { class: `chart ${chartType}` }, rows.map((r) => {
-      const c = category(r.cat), open = openCat === r.cat, bar = h('i');
-      bar.style.width = `${r.amount / top * 100}%`;
-      const share = Math.round(r.share * 100);
-      return h('div', {},
-        h('button', { class: 'spend', 'aria-expanded': String(open), onclick: () => { openCat = open ? null : r.cat; render(); } },
+    rows.length ? [
+      h('p', { class: 'whole' }, h('span', {}, chartType === 'expense' ? 'Spent' : 'Earned'), h('b', { class: 'num' }, sum(core.totals(mine)[chartType]))),
+      average && h('p', { class: 'muted whole-note' }, average),
+      h('div', { class: `chart ${chartType}` }, rows.map((r) => {
+        const c = category(r.cat), bar = h('i');
+        bar.style.width = `${r.amount / rows[0].amount * 100}%`;
+        const share = Math.round(r.share * 100);
+        return h('button', { class: 'spend', onclick: () => categoryPage(r.cat) },
           h('span', { class: 'line' }, icon(c.icon), h('span', { class: 'title' }, c.name), h('b', { class: 'num' }, sum(r.amount)),
             h('span', { class: 'share num' }, share ? `${share}%` : '<1%')),
-          h('span', { class: 'track' }, bar)),
-        open && h('div', { class: 'detail' }, core.byDay(entries.filter((e) => e.cat === r.cat)).flatMap(([, l]) => l).map((e) => entryRow(e, true))));
-    })) : h('div', { class: 'empty' }, h('h2', {}, chartType === 'expense' ? 'No expenses this month' : 'No income this month'),
-      h('p', {}, 'Your categories appear here, largest first.'))];
+          h('span', { class: 'track' }, bar));
+      }))]
+      : h('div', { class: 'empty' }, h('h2', {}, chartType === 'expense' ? 'No expenses here' : 'No income here'),
+        h('p', {}, 'Your categories appear here, largest first.'))];
+}
+
+// One category on its own: its total for any period, month by month, with the entries behind it.
+function categoryPage(id) {
+  const FEW = 60;
+  let all = false;
+  const el = sheet('full', category(id).name, (close, draw) => {
+    const c = category(id);
+    const own = (list) => list.filter((e) => e.cat === id);
+    const total = (list) => own(list).reduce((n, e) => n + e.amount, 0);
+    const span = core.periodOf(state, period, month, today);
+    const entries = own(core.inPeriod(state, span)), value = total(entries), average = averageLine(entries, span);
+    const list = core.byDay(entries).flatMap(([, l]) => l);
+    return [topBar(c.name, close), h('div', { class: 'scroll' },
+      h('div', { class: 'results category' },
+        h('p', { class: 'label' }, `${c.type === 'expense' ? 'Spent' : 'Earned'} ${during(span)}`),
+        h('p', { class: `figure ${money(value).length > 11 ? 'long' : ''}` }, bigMoney(value)),
+        h('p', { class: 'muted' }, average || `${list.length} ${list.length === 1 ? 'entry' : 'entries'}`),
+        bars(span, total, () => c.type === 'expense' ? 'neg up' : 'pos', sum), periodChoice()),
+      periodPicker(span),
+      list.length ? h('div', { class: 'group-box' }, (all ? list : list.slice(0, FEW)).map((e) => entryRow(e, true)))
+        : h('p', { class: 'muted none' }, 'Nothing in this category here.'),
+      !all && list.length > FEW && h('div', { class: 'foot' }, h('button', { class: 'pill', onclick: () => { all = true; draw(); } }, `Show all ${list.length} entries`)))];
+  });
+  redrawPage = () => !locked && category(id) ? el.redraw() : el.close();
+  el.addEventListener('close', () => { redrawPage = null; });
 }
 
 function bottomBar() {
   const item = (id, label, i) => h('button', { class: 'tab', 'aria-current': tab === id ? 'page' : undefined,
-    onclick: () => { tab = id; openCat = null; render(); scrollTo(0, 0); } }, icon(tab === id ? `${i}-on` : i), h('span', {}, label));
+    onclick: () => { tab = id; render(); scrollTo(0, 0); } }, icon(tab === id ? `${i}-on` : i), h('span', {}, label));
   return h('nav', { 'aria-label': 'Main' },
     h('div', {}, item('overview', 'Balance', 'nav-balance'), item('insights', 'Insights', 'nav-insights'), item('settings', 'Settings', 'nav-settings')),
     h('button', { class: 'add', 'aria-label': 'Add an entry', onclick: () => editor() }, icon('plus-bold')));

@@ -145,16 +145,64 @@ export function balanceSeries(state, from, to) {
   return out;
 }
 
-// Average of up to six finished months. A first month that began after the 7th is left out as incomplete.
-export function usualMonth(state, today) {
+// The first month with complete entries. A month that began after the 7th doesn't count.
+function firstFullMonth(state) {
   const first = firstDate(state);
-  if (!first) return null;
-  const start = first.slice(8) <= '07' ? first.slice(0, 7) : shiftMonth(first.slice(0, 7), 1);
+  return first && (first.slice(8) <= '07' ? first.slice(0, 7) : shiftMonth(first.slice(0, 7), 1));
+}
+
+// Average of up to six finished months.
+export function usualMonth(state, today) {
+  const start = firstFullMonth(state);
+  if (!start) return null;
   const list = [];
   for (let m = shiftMonth(today.slice(0, 7), -1); m >= start && list.length < 6; m = shiftMonth(m, -1)) list.push(totals(inMonth(state, m)));
   if (!list.length) return null;
   const mean = (k) => Math.round(list.reduce((n, t) => n + t[k], 0) / list.length);
   return { months: list.length, income: mean('income'), expense: mean('expense') };
+}
+
+/* ---------- periods ---------- */
+
+// Every period is a pair of months, both included.
+export const PERIODS = { month: 1, quarter: 3, year: 12, all: 0 };
+const monthOf = (e) => e.date.slice(0, 7);
+const monthCount = (from, to) => (to.slice(0, 4) - from.slice(0, 4)) * 12 + (to.slice(5) - from.slice(5)) + 1;
+export const inPeriod = (state, { from, to }) => state.entries.filter((e) => monthOf(e) >= from && monthOf(e) <= to);
+
+// The period that belongs to a month: three months end with it, a year is its calendar year.
+export function periodOf(state, kind, month, today) {
+  if (kind === 'month') return { from: month, to: month };
+  if (kind === 'quarter') return { from: shiftMonth(month, -2), to: month };
+  if (kind === 'year') return { from: `${month.slice(0, 4)}-01`, to: `${month.slice(0, 4)}-12` };
+  const now = today.slice(0, 7);
+  return state.entries.reduce(({ from, to }, e) => ({ from: monthOf(e) < from ? monthOf(e) : from, to: monthOf(e) > to ? monthOf(e) : to }), { from: now, to: now });
+}
+
+// The bars that show a period: at least six months, or whole years when all time is longer than a year.
+export function columns(state, kind, month, today) {
+  let { from, to } = periodOf(state, kind, month, today);
+  if (kind === 'all' && monthCount(from, to) > 12) {
+    const last = Number(to.slice(0, 4)), first = Math.max(Number(from.slice(0, 4)), last - 11);
+    return Array.from({ length: last - first + 1 }, (_, i) => ({ from: `${first + i}-01`, to: `${first + i}-12` }));
+  }
+  if (kind === 'month' || kind === 'quarter') {
+    const now = today.slice(0, 7), later = shiftMonth(from, 5);
+    to = to > now ? to : later > now ? now : later;
+  }
+  const count = Math.max(6, kind === 'month' || kind === 'quarter' ? 6 : monthCount(from, to));
+  return Array.from({ length: count }, (_, i) => { const m = shiftMonth(to, i - count + 1); return { from: m, to: m }; });
+}
+
+// What one month usually adds up to, from the finished months of a period.
+export function monthlyAverage(state, entries, { from, to }, today) {
+  const start = firstFullMonth(state), last = shiftMonth(today.slice(0, 7), -1);
+  if (!start) return null;
+  const a = from > start ? from : start, b = to < last ? to : last;
+  if (a > b) return null;
+  const months = monthCount(a, b);
+  const total = entries.reduce((n, e) => monthOf(e) >= a && monthOf(e) <= b ? n + e.amount : n, 0);
+  return { months, amount: Math.round(total / months) };
 }
 
 /* ---------- amount keypad ---------- */

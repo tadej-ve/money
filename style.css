@@ -69,12 +69,12 @@ svg.line { display: block; width: calc(100% + 48px); height: auto; margin: 18px 
 .three b { font-weight: 600; font-size: clamp(14px, 4.2vw, 17px); letter-spacing: -.02em; }
 
 /* Result per month */
-.cols { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 18px; }
+.cols { display: grid; margin-top: 18px; }
 .cols button { display: block; padding: 0; }
 .cols span { display: flex; justify-content: center; }
 .cols .up { align-items: flex-end; border-bottom: 1px solid var(--muted); box-sizing: content-box; }
-.cols i { display: block; width: 24px; background: var(--ink); border-radius: 4px 4px 0 0; opacity: .38; }
-.cols i.neg { border-radius: 0 0 4px 4px; }
+.cols i { display: block; width: min(24px, 64%); background: var(--ink); border-radius: 4px 4px 0 0; opacity: .38; }
+.cols i.neg:not(.up) { border-radius: 0 0 4px 4px; }
 .cols [aria-pressed=true] i { opacity: 1; }
 .cols .m { height: 40px; align-items: center; font-size: 13px; color: var(--muted); }
 .cols [aria-pressed=true] .m { color: var(--ink); font-weight: 600; }
@@ -116,8 +116,17 @@ h2 { font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 .spend b { font-weight: 600; }
 .track { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: var(--soft); overflow: hidden; }
 .track i { display: block; height: 100%; min-width: 3px; background: var(--ink); border-radius: 0 3px 3px 0; }
-.detail { border-left: 2px solid var(--line); padding-left: 14px; margin: 2px 0 10px; }
-.detail .row { min-height: 50px; }
+.whole { display: flex; justify-content: space-between; margin: 16px 4px 0; font-weight: 600; font-size: 17px; }
+.whole b { font-weight: 600; }
+.whole-note { margin: 2px 4px 0; }
+.chart { margin-top: 10px; }
+
+/* One category */
+.category { text-align: center; padding-top: 14px; }
+.category .label { justify-content: center; }
+.category .cols { margin-top: 24px; }
+.none { padding: 12px 4px; }
+.scroll .months + .group-box { margin-top: 6px; }
 
 /* Floating menu, with the add button beside it: the list fades out behind them */
 nav { position: fixed; inset: auto 0 0; z-index: 2; padding: 34px 16px max(14px, calc(var(--bottom) - 12px)); display: flex; justify-content: center; gap: 10px; pointer-events: none; background: linear-gradient(transparent, var(--bg) 78%); }
@@ -226,7 +235,8 @@ dialog.full > div > .scroll { padding-top: calc(46px + var(--start)); padding-bo
 .lead .title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 32px; }
 .lead .figure { text-align: center; }
 .results .cols { margin: 26px -8px 0; }
-main > .center { max-width: 38ch; margin: 6px auto 0; }
+main > .center { max-width: 38ch; margin: 12px auto 0; }
+.results .ranges { margin-top: 2px; }
 
 /* Money in and out */
 .plus { color: var(--in); }
