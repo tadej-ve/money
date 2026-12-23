@@ -210,3 +210,5 @@ main > .muted { margin: 0 4px; }
 [data-theme=light] body::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: #060607; z-index: 3; }
 [data-theme=light] dialog.full { background: linear-gradient(#060607, #060607) 0 0 / 100% var(--top) no-repeat var(--bg); }
 @media (max-width: 350px) { .top { grid-template-columns: 48px 1fr 48px; } .cats button { font-size: 12px; } }
+.tools { display: flex; }
+@media (max-width: 350px) { .cats button { padding: 6px 0; letter-spacing: -.045em; } }

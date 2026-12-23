@@ -44,8 +44,20 @@ const currencyFormat = (opts) => new Intl.NumberFormat(locale, { style: 'currenc
 const money = (cents) => currencyFormat().format(cents / 100);
 const withSign = (cents) => currencyFormat({ signDisplay: 'exceptZero' }).format(cents / 100);
 
+// Sums can be hidden from people nearby. Single entries always stay visible.
+let hidden = localStorage.getItem('money-hidden') === '1';
+const MASK = '••••';
+const sum = (cents) => hidden ? MASK : money(cents);
+const signedSum = (cents) => hidden ? MASK : withSign(cents);
+
+function toggleHidden() {
+  hidden = !hidden;
+  try { localStorage.setItem('money-hidden', hidden ? '1' : '0'); } catch { /* kept until the app closes */ }
+  render();
+}
+
 // Large amounts show the cents quieter than the rest.
-const bigMoney = (cents) => currencyFormat().formatToParts(cents / 100)
+const bigMoney = (cents) => hidden ? [h('span', { 'aria-label': 'Hidden' }, MASK)] : currencyFormat().formatToParts(cents / 100)
   .map((p) => ['decimal', 'fraction', 'currency'].includes(p.type) ? h('span', { class: 'soft' }, p.value) : p.value);
 
 // What the keypad has typed so far, written the way this phone writes money.
@@ -173,7 +185,9 @@ function render() {
 const goTo = (m) => () => { month = m; openCat = null; render(); };
 
 function header(title) {
-  return h('div', { class: 'bar' }, title, h('button', { class: 'icon', 'aria-label': 'Settings', onclick: settings }, icon('settings')));
+  return h('div', { class: 'bar' }, title, h('div', { class: 'tools' },
+    h('button', { class: 'icon', 'aria-label': hidden ? 'Show sums' : 'Hide sums', onclick: toggleHidden }, icon(hidden ? 'eye-off' : 'eye')),
+    h('button', { class: 'icon', 'aria-label': 'Settings', onclick: settings }, icon('settings'))));
 }
 
 function monthPicker() {
@@ -206,6 +220,7 @@ function balancePanel() {
 
 // With no fixed salary, how long the money lasts says more than a share of income.
 function outlook(now) {
+  if (hidden) return 'Sums are hidden. Tap the eye to show them.';
   if (now < 0) return 'You are below zero right now.';
   const usual = core.usualMonth(state, today);
   if (!usual || !usual.expense) return state.opening === null ? 'Counted from your entries so far.' : 'Updates with every entry you add.';
@@ -231,7 +246,7 @@ function balanceLine(first, show) {
   const place = (i) => { for (const c of [dot, halo]) { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(values[i])); } rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); };
   place(points.length - 1);
   const svg = svgEl('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img',
-    'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${money(lo)}, highest ${money(hi)}.` },
+    'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${sum(lo)}, highest ${sum(hi)}.` },
     svgEl('defs', {}, svgEl('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl('stop', { class: 'from', offset: 0 }), svgEl('stop', { class: 'to', offset: 1 }))),
     svgEl('path', { class: 'area', d: `${path}L${end} ${H}L0 ${H}Z` }),
     ...(lo < 0 && hi > 0 ? [svgEl('line', { class: 'zero', x1: 0, x2: W, y1: y(0), y2: y(0) })] : []),
@@ -252,7 +267,7 @@ function balanceLine(first, show) {
 
 function balanceBox() {
   const now = core.balanceOn(state, today);
-  let text = now ? core.fromCents(Math.abs(now)) : '', minus = now < 0, fresh = true;
+  let text = now && !hidden ? core.fromCents(Math.abs(now)) : '', minus = now < 0 && !hidden, fresh = true;
   const amount = h('div', { role: 'status' });
   const paint = () => { amount.textContent = typedMoney(text, minus); amount.className = `amount ${text ? '' : 'zero'} ${amount.textContent.length > 11 ? 'long' : ''}`; };
   const press = (key) => {
@@ -266,7 +281,7 @@ function balanceBox() {
       h('p', { class: 'muted center' }, 'Type what you really have today, for example what your bank shows. Your entries stay as they are.'),
       h('div', { class: 'switch' }, h('button', { 'aria-pressed': String(!minus), onclick: side(false) }, 'I have'), h('button', { 'aria-pressed': String(minus), onclick: side(true) }, 'I owe')),
       keypad(press),
-      h('button', { class: 'pill main', onclick: () => { const cents = core.toCents(text); close(); change(() => core.setBalance(state, minus ? -cents : cents, today), 'Balance updated'); } }, 'Save')];
+      h('button', { class: 'pill main', onclick: () => { if (!text) { toast('Type an amount first'); return; } const cents = core.toCents(text); close(); change(() => core.setBalance(state, minus ? -cents : cents, today), 'Balance updated'); } }, 'Save')];
   });
   listenKeys(el, press);
 }
@@ -293,7 +308,7 @@ function overview(entries) {
   const cell = (label, value) => h('div', {}, h('span', {}, label), h('b', { class: 'num' }, value));
   return [balancePanel(), h('main', {}, installCard() || balanceCard() || backupCard(),
     monthPicker(),
-    h('div', { class: 'three' }, cell('In', money(income)), cell('Out', money(expense)), cell('Result', withSign(left))),
+    h('div', { class: 'three' }, cell('In', sum(income)), cell('Out', sum(expense)), cell('Result', signedSum(left))),
     entries.length ? core.byDay(entries).map(([d, list]) => h('section', {}, h('h3', { class: 'day' }, name(d)), h('div', { class: 'group-box' }, list.map((e) => entryRow(e)))))
       : h('div', { class: 'empty' }, h('h2', {}, state.entries.length ? 'Nothing in this month' : 'No entries yet'),
         h('p', {}, 'Tap the plus, type the amount, then tap a category.')))];
@@ -305,7 +320,7 @@ function insights(entries) {
   const usual = core.usualMonth(state, today);
   return [h('section', { class: 'plain' }, header(h('h1', {}, 'Insights'))),
     h('main', {}, resultBars(),
-      usual && h('p', { class: 'muted' }, `Your usual month: ${money(usual.income)} in, ${money(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
+      usual && h('p', { class: 'muted' }, `Your usual month: ${sum(usual.income)} in, ${sum(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
       monthPicker(), spending(entries))];
 }
 
@@ -325,7 +340,7 @@ function resultBars() {
       const top = h('span', { class: 'up' }, value > 0 && bar), bottom = h('span', { class: 'down' }, value < 0 && bar);
       top.style.height = `${up || !down ? Math.max(3, up * scale) : 0}px`;
       bottom.style.height = `${down * scale}px`;
-      return h('button', { 'aria-pressed': String(m === month), 'aria-label': `${monthName(m)}: ${withSign(value)}`, onclick: goTo(m) },
+      return h('button', { 'aria-pressed': String(m === month), 'aria-label': `${monthName(m)}: ${signedSum(value)}`, onclick: goTo(m) },
         top, bottom, h('span', { class: 'm' }, fmt({ month: 'short' })(`${m}-01`)));
     })));
 }
@@ -344,7 +359,7 @@ function spending(entries) {
       const share = Math.round(r.share * 100);
       return h('div', {},
         h('button', { class: 'spend', 'aria-expanded': String(open), onclick: () => { openCat = open ? null : r.cat; render(); } },
-          h('span', { class: 'line' }, icon(c.icon), h('span', { class: 'title' }, c.name), h('b', { class: 'num' }, money(r.amount)),
+          h('span', { class: 'line' }, icon(c.icon), h('span', { class: 'title' }, c.name), h('b', { class: 'num' }, sum(r.amount)),
             h('span', { class: 'share num' }, share ? `${share}%` : '<1%')),
           h('span', { class: 'track' }, bar)),
         open && h('div', { class: 'detail' }, core.byDay(entries.filter((e) => e.cat === r.cat)).flatMap(([, l]) => l).map((e) => entryRow(e, true))));
@@ -413,7 +428,7 @@ function editor(entry, rule) {
     amountEl.textContent = shown();
     amountEl.className = `amount ${d.text ? '' : 'zero'} ${shown().length > 11 ? 'long' : ''}`;
     const cents = core.toCents(d.text);
-    afterEl.textContent = old || !cents || d.date > today ? '' : `Balance after: ${money(core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents))}`;
+    afterEl.textContent = hidden || old || !cents || d.date > today ? '' : `Balance after: ${money(core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents))}`;
   };
   const press = (key) => {
     if (fresh && key !== 'back') d.text = '';
