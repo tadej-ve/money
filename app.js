@@ -44,21 +44,25 @@ const currencyFormat = (opts) => new Intl.NumberFormat(locale, { style: 'currenc
 const money = (cents) => currencyFormat().format(cents / 100);
 const withSign = (cents) => currencyFormat({ signDisplay: 'exceptZero' }).format(cents / 100);
 
-// Sums can be hidden from people nearby. Single entries always stay visible.
-let hidden = localStorage.getItem('money-hidden') === '1';
+// Sums can be hidden from people nearby. Balance and Insights each have their own eye. Single entries always stay visible.
 const MASK = '••••';
-const sum = (cents) => hidden ? MASK : money(cents);
-const signedSum = (cents) => hidden ? MASK : withSign(cents);
-
-function toggleHidden() {
-  hidden = !hidden;
-  try { localStorage.setItem('money-hidden', hidden ? '1' : '0'); } catch { /* kept until the app closes */ }
-  render();
+function hideable(key, name) {
+  const own = {
+    hidden: localStorage.getItem(key) === '1',
+    sum: (cents) => own.hidden ? MASK : money(cents),
+    signed: (cents) => own.hidden ? MASK : withSign(cents),
+    // Large amounts show the cents quieter than the rest.
+    big: (cents) => own.hidden ? [h('span', { 'aria-label': 'Hidden' }, MASK)] : currencyFormat().formatToParts(cents / 100)
+      .map((p) => ['decimal', 'fraction', 'currency'].includes(p.type) ? h('span', { class: 'soft' }, p.value) : p.value),
+    eye: () => h('button', { class: 'icon', 'aria-label': `${own.hidden ? 'Show' : 'Hide'} ${name}`, onclick: () => {
+      own.hidden = !own.hidden;
+      try { localStorage.setItem(key, own.hidden ? '1' : '0'); } catch { /* kept until the app closes */ }
+      render();
+    } }, icon(own.hidden ? 'eye-off' : 'eye')),
+  };
+  return own;
 }
-
-// Large amounts show the cents quieter than the rest.
-const bigMoney = (cents) => hidden ? [h('span', { 'aria-label': 'Hidden' }, MASK)] : currencyFormat().formatToParts(cents / 100)
-  .map((p) => ['decimal', 'fraction', 'currency'].includes(p.type) ? h('span', { class: 'soft' }, p.value) : p.value);
+const onBalance = hideable('money-hidden', 'balance'), onInsights = hideable('money-hidden-insights', 'results');
 
 // What the keypad has typed so far, written the way this phone writes money.
 function typedMoney(text, prefix = '') {
@@ -195,7 +199,6 @@ function render() {
 const goTo = (m, p = period) => () => { month = m; period = p; render(); };
 
 // Every screen opens the same way: one centred line below the Dynamic Island, with nothing beside it.
-const eye = () => h('button', { class: 'icon', 'aria-label': hidden ? 'Show sums' : 'Hide sums', onclick: toggleHidden }, icon(hidden ? 'eye-off' : 'eye'));
 
 function monthPicker() {
   return h('div', { class: 'months' },
@@ -212,14 +215,14 @@ function balancePanel() {
   const show = (point) => {
     label.textContent = point ? fullDay(point.date) : 'Balance';
     const value = point ? point.value : now;
-    figure.replaceChildren(...bigMoney(value));
+    figure.replaceChildren(...onBalance.big(value));
     figure.classList.toggle('long', money(value).length > 11);
   };
   show();
   const first = core.firstDate(state);
   const line = first && first < today && state.entries.length > 1;
   return h('section', { class: 'lead balance' },
-    h('h1', { class: 'label' }, label, eye()),
+    h('h1', { class: 'label' }, label, onBalance.eye()),
     h('button', { class: 'now', 'aria-label': 'Set your balance', onclick: balanceBox }, figure),
     h('p', { class: 'muted' }, outlook(now)),
     line && balanceLine(first, show));
@@ -227,7 +230,7 @@ function balancePanel() {
 
 // With no fixed salary, how long the money lasts says more than a share of income.
 function outlook(now) {
-  if (hidden) return 'Sums are hidden. Tap the eye to show them.';
+  if (onBalance.hidden) return 'Sums are hidden. Tap the eye to show them.';
   if (now < 0) return 'You are below zero right now.';
   const usual = core.usualMonth(state, today);
   if (!usual || !usual.expense) return state.opening === null ? 'Counted from your entries so far.' : 'Updates with every entry you add.';
@@ -253,7 +256,7 @@ function balanceLine(first, show) {
   const place = (i) => { for (const c of [dot, halo]) { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(values[i])); } rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i)); };
   place(points.length - 1);
   const svg = svgEl('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img',
-    'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${sum(lo)}, highest ${sum(hi)}.` },
+    'aria-label': `Balance from ${fullDay(points[0].date)} to today. Lowest ${onBalance.sum(lo)}, highest ${onBalance.sum(hi)}.` },
     svgEl('defs', {}, svgEl('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl('stop', { class: 'from', offset: 0 }), svgEl('stop', { class: 'to', offset: 1 }))),
     svgEl('path', { class: 'area', d: `${path}L${end} ${H}L0 ${H}Z` }),
     ...(lo < 0 && hi > 0 ? [svgEl('line', { class: 'zero', x1: 0, x2: W, y1: y(0), y2: y(0) })] : []),
@@ -274,7 +277,7 @@ function balanceLine(first, show) {
 
 function balanceBox() {
   const now = core.balanceOn(state, today);
-  let text = now && !hidden ? core.fromCents(Math.abs(now)) : '', minus = now < 0 && !hidden, fresh = true;
+  let text = now && !onBalance.hidden ? core.fromCents(Math.abs(now)) : '', minus = now < 0 && !onBalance.hidden, fresh = true;
   const amount = h('div', { role: 'status' });
   const paint = () => { amount.textContent = typedMoney(text, minus ? '−' : ''); amount.className = `amount ${text ? '' : 'zero'} ${amount.textContent.length > 11 ? 'long' : ''}`; };
   const press = (key) => {
@@ -318,7 +321,7 @@ function overview(entries) {
   const cell = (label, value, cls = '') => h('div', {}, h('span', {}, label), h('b', { class: `num ${cls}` }, value));
   return [balancePanel(), h('main', {}, installCard() || balanceCard() || backupCard(),
     monthPicker(),
-    h('div', { class: 'three' }, cell('In', sum(income), !hidden && income ? 'plus' : ''), cell('Out', sum(expense), !hidden && expense ? 'minus' : ''), cell('Result', signedSum(left))),
+    h('div', { class: 'three' }, cell('In', onBalance.sum(income), !onBalance.hidden && income ? 'plus' : ''), cell('Out', onBalance.sum(expense), !onBalance.hidden && expense ? 'minus' : ''), cell('Result', onBalance.signed(left))),
     entries.length ? core.byDay(entries).map(([d, list]) => h('section', {}, h('h3', { class: 'day' }, name(d)), h('div', { class: 'group-box' }, list.map((e) => entryRow(e)))))
       : h('div', { class: 'empty' }, h('h2', {}, state.entries.length ? 'Nothing in this month' : 'No entries yet'),
         h('p', {}, 'Tap the plus, type the amount, then tap a category.')))];
@@ -373,7 +376,7 @@ function bars(span, valueOf, colour, say) {
 
 const averageLine = (entries, span) => {
   const usual = period !== 'month' && core.monthlyAverage(state, entries, span, today);
-  return usual && `${sum(usual.amount)} a month on average, from ${usual.months} full ${usual.months === 1 ? 'month' : 'months'}`;
+  return usual && `${onInsights.sum(usual.amount)} a month on average, from ${usual.months} full ${usual.months === 1 ? 'month' : 'months'}`;
 };
 
 function insights() {
@@ -383,9 +386,9 @@ function insights() {
   const left = (list) => core.totals(list).left;
   // Above the line you gained, below it you used savings.
   return [h('section', { class: 'lead results' },
-    h('h1', { class: 'label' }, `Result ${during(span)}`, eye()), h('p', { class: 'figure' }, bigMoney(left(entries))),
-    bars(span, left, (v) => v < 0 ? 'neg' : 'pos', signedSum), periodChoice()),
-  h('main', {}, usual && h('p', { class: 'muted center usual' }, `Your usual month: ${sum(usual.income)} in, ${sum(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
+    h('h1', { class: 'label' }, `Result ${during(span)}`, onInsights.eye()), h('p', { class: 'figure' }, onInsights.big(left(entries))),
+    bars(span, left, (v) => v < 0 ? 'neg' : 'pos', onInsights.signed), periodChoice()),
+  h('main', {}, usual && h('p', { class: 'muted center usual' }, `Your usual month: ${onInsights.sum(usual.income)} in, ${onInsights.sum(usual.expense)} out. Average of ${usual.months === 1 ? 'the last full month' : `the last ${usual.months} full months`}.`),
     periodPicker(span), spending(entries, span))];
 }
 
@@ -398,14 +401,14 @@ function spending(entries, span) {
       h('button', { 'aria-pressed': String(chartType === 'expense'), onclick: set('expense') }, 'Expenses'),
       h('button', { 'aria-pressed': String(chartType === 'income'), onclick: set('income') }, 'Income')),
     rows.length ? [
-      h('p', { class: 'whole' }, h('span', {}, chartType === 'expense' ? 'Spent' : 'Earned'), h('b', { class: 'num' }, sum(core.totals(mine)[chartType]))),
+      h('p', { class: 'whole' }, h('span', {}, chartType === 'expense' ? 'Spent' : 'Earned'), h('b', { class: 'num' }, onInsights.sum(core.totals(mine)[chartType]))),
       average && h('p', { class: 'muted whole-note' }, average),
       h('div', { class: `chart ${chartType}` }, rows.map((r) => {
         const c = category(r.cat), bar = h('i');
         bar.style.width = `${r.amount / rows[0].amount * 100}%`;
         const share = Math.round(r.share * 100);
         return h('button', { class: 'spend', onclick: () => categoryPage(r.cat) },
-          h('span', { class: 'line' }, icon(c.icon), h('span', { class: 'title' }, c.name), h('b', { class: 'num' }, sum(r.amount)),
+          h('span', { class: 'line' }, icon(c.icon), h('span', { class: 'title' }, c.name), h('b', { class: 'num' }, onInsights.sum(r.amount)),
             h('span', { class: 'share num' }, share ? `${share}%` : '<1%')),
           h('span', { class: 'track' }, bar));
       }))]
@@ -427,9 +430,9 @@ function categoryPage(id) {
     return [topBar(c.name, close), h('div', { class: 'scroll' },
       h('div', { class: 'results category' },
         h('p', { class: 'label' }, `${c.type === 'expense' ? 'Spent' : 'Earned'} ${during(span)}`),
-        h('p', { class: `figure ${money(value).length > 11 ? 'long' : ''}` }, bigMoney(value)),
+        h('p', { class: `figure ${money(value).length > 11 ? 'long' : ''}` }, onInsights.big(value)),
         h('p', { class: 'muted' }, average || `${list.length} ${list.length === 1 ? 'entry' : 'entries'}`),
-        bars(span, total, () => c.type === 'expense' ? 'neg up' : 'pos', sum), periodChoice()),
+        bars(span, total, () => c.type === 'expense' ? 'neg up' : 'pos', onInsights.sum), periodChoice()),
       periodPicker(span),
       list.length ? h('div', { class: 'group-box' }, (all ? list : list.slice(0, FEW)).map((e) => entryRow(e, true)))
         : h('p', { class: 'muted none' }, 'Nothing in this category here.'),
@@ -500,7 +503,7 @@ function editor(entry, rule) {
     amountEl.className = `amount ${!d.text ? 'zero' : d.type === 'income' ? 'plus' : 'minus'} ${shown().length > 11 ? 'long' : ''}`;
     const cents = core.toCents(d.text);
     const after = core.balanceOn(state, today) + (d.type === 'income' ? cents : -cents);
-    afterEl.replaceChildren(...(hidden || old || !cents || d.date > today ? [] : ['Balance after: ', h('span', { class: 'num' }, money(after))]));
+    afterEl.replaceChildren(...(onBalance.hidden || old || !cents || d.date > today ? [] : ['Balance after: ', h('span', { class: 'num' }, money(after))]));
   };
   const press = (key) => {
     if (fresh && key !== 'back') d.text = '';
